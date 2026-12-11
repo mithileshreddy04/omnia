@@ -72,6 +72,9 @@ CADENCE_CONFIG_KEYS = {
 GITLAB_PROJECT_NAME_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$")
 GITLAB_MODE_HOSTED = "hosted"
 GITLAB_MODE_EXTERNAL = "external"
+# OIM copy of the hosted GitLab CA, published by hosted_gitlab
+# (gitlab_oim_ca_cert_path in roles/hosted_gitlab/vars/main.yml).
+HOSTED_GITLAB_CA_RELATIVE_PATH = Path("build_stream") / "ssl" / "gitlab_ca.crt"
 EXTERNAL_GITLAB_URL_PATTERN = re.compile(
     r"^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?"
     r"(/[A-Za-z0-9._~/-]*)?$"
@@ -757,12 +760,21 @@ def _gitlab_tls_verify(config: Dict[str, Any]):
 
     External GitLab is a customer-managed server: certificates are always
     validated, against the configured CA bundle or the system trust store.
-    The hosted GitLab uses a certificate Omnia generates itself, so the
-    long-standing behavior (no validation) is kept for that mode only.
+    The hosted GitLab CA is published to the OIM at the path in
+    HOSTED_GITLAB_CA_RELATIVE_PATH; verification is required and redirects
+    are refused.
     """
-    if config.get("gitlab_mode") != GITLAB_MODE_EXTERNAL:
-        return False
-    return config.get("gitlab_ca_cert_path") or True
+    if config.get("gitlab_mode") == GITLAB_MODE_EXTERNAL:
+        return config.get("gitlab_ca_cert_path") or True
+    # Hosted mode: use the OIM copy of the hosted GitLab CA
+    omnia_data_path = Path(os.getenv("OMNIA_DATA_PATH", "/opt/omnia"))
+    hosted_ca_path = omnia_data_path / HOSTED_GITLAB_CA_RELATIVE_PATH
+    if not hosted_ca_path.exists():
+        raise ValueError(
+            f"Hosted GitLab CA not found at {hosted_ca_path}. "
+            "Rerun build_stream.yml to publish the CA to the OIM."
+        )
+    return str(hosted_ca_path)
 
 
 def fetch_cadence_catalog_from_gitlab(
@@ -791,9 +803,10 @@ def fetch_cadence_catalog_from_gitlab(
             api_url,
             headers=headers,
             params={"ref": branch},
-            verify=verify,  # nosec B501 - False only for the hosted GitLab
+            verify=verify,
+            allow_redirects=False,
             timeout=30,
-        )
+        )  # verify is always a CA path (hosted) or True (external)
         if response.status_code != 200:
             log_secure_info(
                 "warning",
@@ -890,9 +903,10 @@ def update_catalog_via_gitlab_api(
             api_url,
             headers=headers,
             json=payload,
-            verify=verify,  # nosec B501 - False only for the hosted GitLab
+            verify=verify,
+            allow_redirects=False,
             timeout=30
-        )
+        )  # verify is always a CA path (hosted) or True (external)
 
         if response.status_code in [200, 201]:
             log_secure_info(
