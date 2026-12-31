@@ -459,12 +459,32 @@ pulp_container_commands = {
     "untag_repository": _template(
         "container", "repository", "untag", "--name", "%s", "--tag", "%s",
     ),
+    "tag_repository": _template(
+        "container", "repository", "tag", "--name", "%s", "--tag", "%s",
+        "--digest", "%s",
+    ),
     "list_repositories": _template("container", "repository", "list", "--limit", "1000"),
     "delete_repository": _template("container", "repository", "destroy", "--name", "%s"),
     "list_distributions": _template("container", "distribution", "list", "--limit", "1000"),
     "delete_distribution": _template("container", "distribution", "destroy", "--name", "%s"),
     "list_remotes": _template("container", "remote", "list", "--limit", "1000"),
     "delete_remote": _template("container", "remote", "destroy", "--name", "%s"),
+    "destroy_repository_version": _template(
+        "container", "repository", "version", "destroy",
+        "--repository", "%s", "--version", "%s",
+    ),
+    "distribution_pin_version": _template(
+        "container", "distribution", "update", "--name", "%s",
+        "--repository", "%s", "--version", "%s",
+    ),
+    "distribution_follow_repository": _template(
+        "container", "distribution", "update", "--name", "%s",
+        "--repository", "%s",
+    ),
+    # Partial update: only include_tags changes; URL, auth and TLS are kept.
+    "update_remote_include_tags": _template(
+        "container", "remote", "update", "--name", "%s", "--include-tags", "%s",
+    ),
 }
 
 

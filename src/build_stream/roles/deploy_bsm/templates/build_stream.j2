@@ -24,23 +24,30 @@ Wants=network-online.target
 [Container]
 ContainerName={{ build_stream_container_name }}
 HostName={{ build_stream_container_name }}
-Image={{ build_stream_image_name }}:{{ build_stream_image_tag }}
-Network=host
+Image={{ build_stream_image_ref }}
+Network=omnia_build_stream.network
+PublishPort={{ build_stream_host_ip }}:{{ build_stream_port }}:{{ build_stream_port }}
+
+# Run unprivileged; must match BS_UID/BS_GID in the Containerfile
+User={{ build_stream_container_uid }}
+Group={{ build_stream_container_gid }}
+NoNewPrivileges=true
+DropCapability=ALL
 
 # Environment variables
-Environment=HOST={{ build_stream_host_ip }}
+Environment=HOST={{ build_stream_container_listen_host }}
 Environment=PORT={{ build_stream_port }}
 
 # Build Stream SSL certificates (for HTTPS server)
 Environment=SSL_KEYFILE=/etc/ssl/omnia/bs_key.pem
 Environment=SSL_CERTFILE=/etc/ssl/omnia/bs_cert.pem
 
-# Database configuration
-Environment=DATABASE_URL=postgresql://{{ postgres_user }}:{{ postgres_password }}@localhost:5432/{{ postgres_db_name }}
+# Database configuration. The password is not stored here: the application
+# reads the database password from the encrypted build_stream credentials vault.
+Environment=DATABASE_URL=postgresql://{{ postgres_user }}@{{ build_stream_db_host }}:5432/{{ postgres_db_name }}
 
-# MinIO S3 configuration for s3cmd
+# MinIO S3 configuration for s3cmd. The secret key is not stored here.
 Environment=MINIO_ACCESS_KEY={{ minio_s3_username }}
-Environment=MINIO_SECRET_KEY={{ minio_s3_password }}
 Environment=MINIO_HOST={{ admin_nic_ip }}:9000
 Environment=MINIO_USE_HTTPS=False
 
@@ -62,6 +69,9 @@ Volume={{ build_stream_watcher_playbook_queue_base }}:{{ build_stream_container_
 
 {% for upload_dir in build_stream_upload_dirs %}
 Volume={{ omnia_path }}/{{ upload_dir }}:{{ build_stream_container_omnia_path }}/{{ upload_dir }}{{ selinux_option }}
+{% endfor %}
+{% for read_dir in build_stream_read_only_dirs %}
+Volume={{ omnia_path }}/{{ read_dir }}:{{ build_stream_container_omnia_path }}/{{ read_dir }}:ro{{ selinux_option | regex_replace('^:', ',') }}
 {% endfor %}
 Volume={{ build_stream_ssl_dir }}:/etc/ssl/omnia:ro{{ selinux_option | regex_replace('^:', ',') }}
 

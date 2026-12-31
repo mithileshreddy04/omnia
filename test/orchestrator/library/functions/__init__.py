@@ -188,12 +188,85 @@ from .dcgm_pxeboot_func import (
 from .cleanup_func import (
     check_cleanup_artifacts,
     check_cleanup_credentials,
+    check_cleanup_kafka_local_storage,
     check_cleanup_kubernetes,
     check_cleanup_openchami,
     check_cleanup_openldap,
     check_cleanup_slurm,
     cleanup_extra_vars,
     cleanup_selection_fields,
+)
+from .fg_validation_func import (
+    DEFAULT_FUNCTIONAL_ALLOW_LIST,
+    NodeValidationRecord,
+    ValidationResultAggregator,
+    check_fg_expected_packages,
+    check_fg_installed_packages,
+    check_fg_reference_slurm_node,
+    check_fg_scoped_validation,
+    check_fg_services_and_cloudinit,
+    check_fg_unreachable_and_partial,
+    check_fg_validation_results,
+    compare_daemon_version,
+    derive_expected_packages,
+    extract_slurm_custom_url,
+    extract_slurm_version_from_url,
+    fetch_slurm_version_from_custom_url,
+    is_reference_slurm_node_group,
+    parse_daemon_version,
+    parse_package_requirement,
+    parse_rpm_query_output,
+    redact_secrets,
+    resolve_fg_scope,
+    verify_installed_packages,
+)
+from .fg_buildstream_validate_func import (
+    BuildStreamValidateOutcome,
+    check_fg_buildstream_validate,
+    evaluate_buildstream_validate_stage,
+    filter_image_group_for_buildstream,
+    map_stage_result_to_test_status,
+)
+from .fg_recovery_func import (
+    RecoveryValidationOutcome,
+    check_fg_recovery_validation,
+    evaluate_recovery_validation,
+)
+from .fg_non_pulp_func import (
+    NonPulpValidationResult,
+    check_fg_non_pulp_repositories,
+    evaluate_non_pulp_node,
+    parse_effective_repo_probe,
+    parse_yum_repo_configuration,
+    verify_airgap_network_trace,
+    verify_first_boot_cloud_init_packages,
+    verify_repository_signature_enforcement,
+)
+from .fg_release_gate_func import (
+    check_fg_pipeline_evidence_dual_gitlab,
+    check_fg_release_qualification_single_build,
+    evaluate_cadence_artifact,
+    evaluate_release_suite,
+)
+from .fg_matrix_func import (
+    DEPLOYMENT_COMBINATIONS,
+    SUPPORTED_ARCHITECTURES,
+    MatrixCombinationRun,
+    MatrixSuiteOutcome,
+    check_fg_active_deployment_cell,
+    check_fg_integration_matrix,
+    classify_deployment_combination,
+    evaluate_integration_matrix_suite,
+    evaluate_matrix_combination,
+)
+from .nfs_cleanup_func import (
+    can_run_locally,
+    check_nfs_share_detached,
+    empty_nfs_share,
+    get_nfs_mount,
+    get_protected_paths,
+    get_storage_config_path,
+    nfs_share_selected,
 )
 from .external_ldap_pxeboot_func import (
     check_external_ldap_backend,
@@ -260,6 +333,16 @@ from .kubernetes_runtime_pxeboot_func import (
     check_kubernetes_local_etcd_provisioning,
     check_kubernetes_version_compatibility,
 )
+from .kafka_local_disk_pxeboot_func import (
+    check_kubernetes_kafka_disk_status,
+    check_kubernetes_kafka_node_label,
+)
+from .topolvm_storageclass_pxeboot_func import (
+    check_default_storageclass_unchanged,
+    check_kafka_storageclass_properties,
+    check_topolvm_capacity_per_node,
+    check_topolvm_installed_when_kafka_declared,
+)
 from .kubernetes_storage_pxeboot_func import (
     check_kubernetes_csi_dynamic_provisioning,
     check_kubernetes_default_storage_class,
@@ -267,6 +350,13 @@ from .kubernetes_storage_pxeboot_func import (
     check_kubernetes_nfs_provisioner_contract,
     check_kubernetes_snapshot_controller,
     check_kubernetes_workload_scheduling,
+    check_topolvm_kafka_dynamic_provisioning,
+)
+from .local_storage_precheck_func import (
+    check_precheck_local_storage_declarations,
+    check_precheck_local_storage_etcd_nfs_fallback,
+    check_precheck_local_storage_semantic_rules,
+    check_precheck_local_storage_targeting,
 )
 from .minimal_os_pxeboot_func import (
     check_minimal_os_additional_packages,
@@ -385,6 +475,10 @@ from .slurm_lifecycle_pxeboot_func import (
     check_slurm_node_add,
     check_slurm_node_remove,
 )
+from .kubernetes_lifecycle_pxeboot_func import (
+    check_k8s_node_add,
+    check_k8s_node_remove,
+)
 from .slurm_fabric_pxeboot_func import (
     check_slurm_gpu_inventory,
     check_slurm_infiniband_configuration,
@@ -411,6 +505,8 @@ from .slurm_pxeboot_func import (
     check_slurm_scheduler,
     check_slurm_services,
 )
+from .k8s_reboot_pxeboot_func import check_k8s_ordered_reboot
+from .slurm_reboot_pxeboot_func import check_slurm_ordered_reboot
 from .slurm_recovery_pxeboot_func import check_slurm_cluster_recovery
 from .smd_provision_func import check_smd_groups, check_smd_identity
 from .vast_storage_pxeboot_func import (
@@ -525,9 +621,22 @@ __all__ = [
     "check_cleanup_artifacts",
     "check_cleanup_credentials",
     "check_cleanup_idempotency",
+    "check_cleanup_kafka_local_storage",
     "check_cleanup_kubernetes",
     "check_cleanup_openchami",
     "check_cleanup_openldap",
+    "NodeValidationRecord",
+    "ValidationResultAggregator",
+    "derive_expected_packages",
+    "extract_slurm_custom_url",
+    "extract_slurm_version_from_url",
+    "fetch_slurm_version_from_custom_url",
+    "parse_package_requirement",
+    "parse_rpm_query_output",
+    "redact_secrets",
+    "resolve_fg_scope",
+    "verify_installed_packages",
+    "can_run_locally",
     "check_cleanup_slurm",
     "check_coredhcp_config_file",
     "check_coredhcp_multisubnet_running_image",
@@ -618,10 +727,33 @@ __all__ = [
     "check_ipoib_routes",
     "check_ipoib_slurm_comm_path",
     "check_ipoib_slurm_nodeaddr",
+    "check_k8s_node_add",
+    "check_k8s_node_remove",
     "check_kubernetes_configured_versions",
     "check_kubernetes_control_plane",
     "check_external_ldap_backend",
     "check_external_ldap_proxy",
+    "check_fg_expected_packages",
+    "check_fg_installed_packages",
+    "check_fg_non_pulp_repositories",
+    "check_fg_reference_slurm_node",
+    "check_fg_scoped_validation",
+    "NonPulpValidationResult",
+    "check_fg_pipeline_evidence_dual_gitlab",
+    "check_fg_release_qualification_single_build",
+    "evaluate_cadence_artifact",
+    "evaluate_release_suite",
+    "evaluate_non_pulp_node",
+    "parse_effective_repo_probe",
+    "parse_yum_repo_configuration",
+    "verify_airgap_network_trace",
+    "verify_first_boot_cloud_init_packages",
+    "verify_repository_signature_enforcement",
+    "check_fg_services_and_cloudinit",
+    "check_fg_unreachable_and_partial",
+    "check_fg_validation_results",
+    "check_fg_integration_matrix",
+    "check_fg_active_deployment_cell",
     "check_kubernetes_control_plane_recovery",
     "check_kubernetes_csi_dynamic_provisioning",
     "check_kubernetes_default_storage_class",
@@ -647,6 +779,13 @@ __all__ = [
     "check_kubernetes_version_compatibility",
     "check_kubernetes_virtual_ip",
     "check_kubernetes_workload_scheduling",
+    "check_kubernetes_kafka_disk_status",
+    "check_kubernetes_kafka_node_label",
+    "check_topolvm_installed_when_kafka_declared",
+    "check_topolvm_capacity_per_node",
+    "check_kafka_storageclass_properties",
+    "check_default_storageclass_unchanged",
+    "check_topolvm_kafka_dynamic_provisioning",
     "check_lifecycle_fresh_install",
     "check_lifecycle_performance",
     "check_lifecycle_provision_verify",
@@ -715,6 +854,8 @@ __all__ = [
     "check_prepare_postgresql_readiness",
     "check_provision_reports",
     "check_slurm_cluster_recovery",
+    "check_k8s_ordered_reboot",
+    "check_slurm_ordered_reboot",
     "check_slurm_compiler_ldap_authentication",
     "check_slurm_compiler_ldap_invalid_password",
     "check_slurm_compiler_ldap_jobs",
@@ -779,6 +920,12 @@ __all__ = [
     "check_vault_encryption",
     "cleanup_extra_vars",
     "cleanup_selection_fields",
+    "check_nfs_share_detached",
+    "empty_nfs_share",
+    "get_nfs_mount",
+    "get_protected_paths",
+    "get_storage_config_path",
+    "nfs_share_selected",
     "persistent_changed_count",
     "resolve_nft_thresholds",
     "reconcile_external_ldap_proxy",

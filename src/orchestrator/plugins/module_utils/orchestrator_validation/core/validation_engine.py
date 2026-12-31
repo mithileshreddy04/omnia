@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import re
 from logging import Logger
 from typing import Any
 
@@ -25,6 +26,8 @@ from jsonschema.validators import validator_for
 from ..messages import orchestrator_messages as msg
 from ..validators import (
     additional_cloud_init_validator,
+    functional_group_config_validator,
+    ib_ipv6_allocation_validator,
     network_spec_validator,
     omnia_config_validator,
     orchestrator_config_validator,
@@ -38,6 +41,21 @@ def _schema_error_path(file_label: str, validation_error: Any) -> str:
     """Return a readable dotted path for a JSON Schema validation error."""
     path = ".".join(str(part) for part in validation_error.absolute_path)
     return f"{file_label}.{path}" if path else file_label
+
+
+def _local_storage_entry_name(data: Any, validation_error: Any) -> str:
+    """Return the name of the local_storage entry a schema error points into, or ""."""
+    parts = list(validation_error.absolute_path)
+    if len(parts) < 2 or parts[0] != "local_storage" or not isinstance(parts[1], int):
+        return ""
+    entries = data.get("local_storage") if isinstance(data, dict) else None
+    if not isinstance(entries, list) or parts[1] >= len(entries):
+        return ""
+    entry = entries[parts[1]]
+    name = entry.get("name") if isinstance(entry, dict) else None
+    if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
+        return name
+    return ""
 
 
 def schema(
@@ -78,6 +96,14 @@ def schema(
     for validation_error in validation_errors:
         path = _schema_error_path(file_label, validation_error)
         error = msg.schema_validation_msg(path, validation_error.message)
+        if (
+            validation_error.validator == "additionalProperties"
+            and "'etcd_on_local_disk'" in validation_error.message
+        ):
+            error = f"{error} {msg.ETCD_ON_LOCAL_DISK_REMOVED_MSG}"
+        entry_name = _local_storage_entry_name(data, validation_error)
+        if entry_name:
+            error = f"{error} {msg.local_storage_entry_suffix_msg(entry_name)}"
         errors.append(error)
         logger.error(error)
     return errors
@@ -189,3 +215,63 @@ def logic_storage(
         input_project_dir,
         logger,
     )
+
+
+def logic_functional_group(
+    config_data: Any,
+    orchestrator_data: dict[str, Any],
+    input_project_dir: str,
+    logger: Logger | None = None,
+) -> list[str]:
+    """Dispatch ``functional_group_config.yml`` L2 validation.
+
+    Args:
+        config_data: Parsed ``functional_group_config.yml`` data.
+        orchestrator_data: Parsed ``orchestrator_config.yml`` data.
+        input_project_dir: Current project input directory.
+        logger: Optional validation logger.
+
+    Returns:
+        L2 validation errors.
+    """
+    return functional_group_config_validator.validate(
+        config_data,
+        orchestrator_data,
+        input_project_dir,
+        logger,
+    )
+
+
+def schema_ib_ipv6_allocation(
+    data: dict[str, Any],
+    logger: Logger | None = None,
+) -> list[str]:
+    """Dispatch L1 (JSON Schema) validation of an IPoIB allocation export.
+
+    The export is not one of the project input files; this is the entry point
+    for tools that validate an export, such as the IPoIB benchmarks.
+
+    Args:
+        data: Parsed allocation export.
+        logger: Optional validation logger.
+
+    Returns:
+        L1 validation errors.
+    """
+    return ib_ipv6_allocation_validator.validate_schema(data, logger)
+
+
+def logic_ib_ipv6_allocation(
+    data: dict[str, Any],
+    logger: Logger | None = None,
+) -> list[str]:
+    """Dispatch L2 (semantic) validation of an IPoIB allocation export.
+
+    Args:
+        data: Parsed allocation export that passed L1.
+        logger: Optional validation logger.
+
+    Returns:
+        L2 validation errors.
+    """
+    return ib_ipv6_allocation_validator.validate_semantic(data, logger)

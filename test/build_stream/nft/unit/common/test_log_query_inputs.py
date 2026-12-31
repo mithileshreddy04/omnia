@@ -56,9 +56,14 @@ def fixture_validator(monkeypatch):
     messages = _load_module(
         "bsm_messages", VALIDATION_DIR / "messages" / "build_stream_messages.py"
     )
+    check = _load_module(
+        "bsm_redaction_check", VALIDATION_DIR / "validators" / "redaction_pattern_check.py"
+    )
     for name in (
         "ansible.module_utils.input_validation",
         "ansible.module_utils.input_validation.messages",
+        "ansible.module_utils.input_validation.validators",
+        "ansible.module_utils.input_validation.validators.redaction_pattern_check",
     ):
         monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
     monkeypatch.setattr(
@@ -67,6 +72,16 @@ def fixture_validator(monkeypatch):
         messages,
         raising=False,
     )
+    monkeypatch.setitem(
+        sys.modules, "ansible.module_utils.input_validation.validators.redaction_pattern_check",
+        check,
+    )
+    routing = _load_module(
+        "bsm_runner_routing", VALIDATION_DIR.parent / "external_gitlab" / "runner_routing.py"
+    )
+    monkeypatch.setitem(sys.modules, "ansible.module_utils.external_gitlab",
+                        types.ModuleType("ansible.module_utils.external_gitlab"))
+    monkeypatch.setitem(sys.modules, "ansible.module_utils.external_gitlab.runner_routing", routing)
     return _load_module(
         "bsm_validator", VALIDATION_DIR / "validators" / "build_stream_config_validator.py"
     )
@@ -77,6 +92,7 @@ def _valid_config(**extra):
         "enable_build_stream": True,
         "build_stream_host_ip": "10.0.0.1",
         "build_stream_port": 8010,
+        "gitlab_mode": "hosted",
         "gitlab_host": "10.0.0.2",
         **extra,
     }
@@ -95,7 +111,11 @@ class TestShippedInputFile:
     def test_shipped_file_passes_schema_and_overlay(self):
         """GIVEN the shipped file with a host set THEN schema and overlay accept it."""
         shipped = yaml.safe_load(CONFIG_YML.read_text(encoding="utf-8"))
-        shipped.update(build_stream_host_ip="10.0.0.1", gitlab_host="10.0.0.2")
+        shipped.update(
+            build_stream_host_ip="10.0.0.1",
+            gitlab_mode="hosted",
+            gitlab_host="10.0.0.2",
+        )
         jsonschema.validate(shipped, json.loads(SCHEMA_JSON.read_text(encoding="utf-8")))
         assert asdict(apply_log_query_inputs(LogQueryConfig(), shipped)) == asdict(LogQueryConfig())
 

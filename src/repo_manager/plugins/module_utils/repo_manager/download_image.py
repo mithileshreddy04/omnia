@@ -16,11 +16,13 @@
 # disable=import-error,no-name-in-module,too-many-branches,too-many-positional-arguments,too-many-arguments,too-many-locals,too-many-statements,broad-exception-caught,broad-exception-raised
 """This module handles mirroring of container images in the local repository."""
 
+import logging
 import re
 from multiprocessing import Lock
 from ansible.module_utils.repo_manager.process_parallel import docker_password_cipher
 from ansible.module_utils.repo_manager.parse_and_download import (
-    execute_command, write_status_to_file
+    DIGEST_MISMATCH_ERROR, DIGEST_MISMATCH_STATUS, execute_command,
+    write_status_to_file,
 )
 from ansible.module_utils.repo_manager.user_image_utility import (
     create_or_update_configured_remote,
@@ -30,8 +32,10 @@ from ansible.module_utils.repo_manager.registry_utils import (
     is_public_registry,
 )
 from ansible.module_utils.repo_manager.container_repo_utils import (
+    PinnedDigestMismatchError,
     create_container_repository,
     extract_existing_tags,
+    merge_remote_includes,
     sync_container_repository,
     remote_creation_lock,
     repository_creation_lock,
@@ -50,6 +54,7 @@ from ansible.module_utils.repo_manager.pulp_container_remote_api import (
 from ansible.module_utils.repo_manager.security_utils import (
     render_catalog_placeholders,
     validate_container_digest,
+    validate_container_include,
     validate_container_policy,
     validate_container_reference,
     validate_container_tag,
@@ -59,9 +64,22 @@ from ansible.module_utils.repo_manager.security_utils import (
 from ansible.module_utils.repo_manager.tag_validator import validate_tag_via_pulp_sync
 
 file_lock = Lock()
+_CATALOG_DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 
 
-def _image_already_synced(repository_name, tag, logger, architecture=None):
+def _write_image_status(status_file_path, package_identifier, package_type,
+                        status, logger):
+    """Record an image outcome; a digest mismatch is recorded as Failed."""
+    mismatch = status == DIGEST_MISMATCH_STATUS
+    write_status_to_file(
+        status_file_path, package_identifier, package_type,
+        "Failed" if mismatch else status, logger, file_lock,
+        error_message=DIGEST_MISMATCH_ERROR if mismatch else None,
+    )
+
+
+def _image_already_synced(repository_name, tag, logger, architecture=None,
+                          expected_digest=None):
     """
     Check if a specific tag already exists in the Pulp repository AND distribution exists.
 
@@ -100,7 +118,8 @@ def _image_already_synced(repository_name, tag, logger, architecture=None):
             return False
 
         content_state = verify_container_reference(
-            version_href, tag, architecture, logger, execute_command
+            version_href, tag, architecture, logger, execute_command,
+            expected_digest=expected_digest,
         )
         if content_state is not True:
             return content_state
@@ -143,9 +162,55 @@ def _image_already_synced(repository_name, tag, logger, architecture=None):
         return None
 
 
+def _pinned_digest(package):
+    """Return the catalog digest pinned to the image tag, if any.
+
+    Raises:
+        ValueError: The digest is not ``sha256:`` plus 64 lowercase hex digits.
+    """
+    digest = package.get("digest")
+    if not digest:
+        return None
+    if not _CATALOG_DIGEST.fullmatch(str(digest)):
+        raise ValueError("Catalog image digest is malformed")
+    return digest
+
+
+def _image_ready(repository_name, tag, digest, logger, architecture=None):
+    """Return whether the tag is ready and, when pinned, points to the digest."""
+    return _image_already_synced(
+        repository_name, tag, logger, architecture, expected_digest=digest
+    )
+
+
+def _remote_include(tag, digest):
+    """Return the remote include for an image and the include it replaces.
+
+    A pinned image is synced by its catalog digest, so the digest is synced
+    even after the upstream tag has moved to another image, and the tag is
+    removed from the remote. An image without a digest is synced by its tag.
+    """
+    return (digest, tag) if digest else (tag, None)
+
+
+def _log_pinned_sync_failure(digest, package_identifier, registry_url, logger):
+    """Name the digest and registry when a pinned image is not published.
+
+    The sync, digest check, tag step or distribution step may have failed;
+    the preceding errors name the step, so the registry is not blamed.
+    """
+    if digest:
+        logger.error(
+            "Pinned digest %s of %s (registry %s) was not synced and "
+            "published; see the preceding errors for the failing step. "
+            "Other images continue.",
+            digest, package_identifier, registry_url,
+        )
+
+
 def create_container_remote_with_auth(
     remote_name, remote_url, package, policy_type,
-    tag, logger, docker_username, docker_secret_token
+    tag, logger, docker_username, docker_secret_token, replaces=None
 ):
     """
     Create a container remote with authentication.
@@ -158,10 +223,12 @@ def create_container_remote_with_auth(
         remote_url (str): URL of the container remote.
         package (str): Package name.
         policy_type (str): Policy type.
-        tag (str): Tag to add to the container remote.
+        tag (str): Include to add: an image tag, or the catalog digest of a
+            pinned image.
         logger (object): Logger instance.
         docker_username (str): Docker username.
         docker_password (str): Docker password.
+        replaces (str, optional): Include to remove, the tag of a pinned image.
 
     Returns:
         bool: True if the container remote was created or updated successfully,
@@ -172,7 +239,7 @@ def create_container_remote_with_auth(
         remote_url = validate_repository_url(remote_url)
         package = validate_container_reference(package)
         policy_type = validate_container_policy(policy_type)
-        tag = validate_container_tag(tag)
+        tag = validate_container_include(tag)
         docker_password = docker_password_cipher.decrypt(
             docker_secret_token.encode("utf-8")
         ).decode("utf-8")
@@ -188,7 +255,7 @@ def create_container_remote_with_auth(
             extract_existing_tags(remote_name, logger)
             if remote_exists is True else []
         )
-        new_tags = list(dict.fromkeys(existing_tags + [tag]))
+        new_tags = merge_remote_includes(existing_tags, tag, replaces)
         action = "update" if remote_exists is True else "create"
         result = reconcile_authenticated_container_remote(
             action,
@@ -224,7 +291,8 @@ def create_container_remote_with_auth(
         return False
 
 
-def create_container_remote(remote_name, remote_url, package, policy_type, tag, logger):
+def create_container_remote(remote_name, remote_url, package, policy_type, tag, logger,
+                            replaces=None):
     """
     Creates or updates a container remote with the specified tag.
 
@@ -237,8 +305,10 @@ def create_container_remote(remote_name, remote_url, package, policy_type, tag, 
         remote_url (str): The URL of the container remote.
         package (str): The upstream package name.
         policy_type (str): The policy type for the remote (e.g., "immediate" or "on_demand").
-        tag (str): The tag to be added to the include_tags list.
+        tag (str): The include to add: an image tag, or the catalog digest of
+            a pinned image.
         logger (Logger): Logger instance for logging messages.
+        replaces (str, optional): Include to remove, the tag of a pinned image.
 
     Returns:
         bool: True if the remote was successfully created or updated, False otherwise.
@@ -248,7 +318,7 @@ def create_container_remote(remote_name, remote_url, package, policy_type, tag, 
         remote_url = validate_repository_url(remote_url)
         package = validate_container_reference(package)
         policy_type = validate_container_policy(policy_type)
-        tag = validate_container_tag(tag)
+        tag = validate_container_include(tag)
         # Check if the remote exists
         remote_exists, _remote_details = query_pulp_object(
             pulp_container_commands["show_remote"] % remote_name,
@@ -275,15 +345,14 @@ def create_container_remote(remote_name, remote_url, package, policy_type, tag, 
         logger.info(f"Remote '{remote_name}' already exists. Updating include_tags.")
         # Retrieve existing tags
         existing_tags = extract_existing_tags(remote_name, logger)
-        # If the tag already exists, no update is needed
-        if tag in existing_tags:
+        # If the include already exists, no update is needed
+        if tag in existing_tags and replaces not in existing_tags:
             logger.info(
                 f"Tag '{tag}' already exists for remote '{remote_name}'. No update needed."
             )
             return True
-        # Append new tag and update
-        new_tags = [validate_container_tag(value) for value in existing_tags]
-        new_tags.append(tag)
+        # Append the new include, drop a replaced tag, and update
+        new_tags = merge_remote_includes(existing_tags, tag, replaces)
         update_command = build_container_remote_command(
             "update", name=remote_name, url=remote_url,
             upstream_name=package, policy=policy_type,
@@ -298,56 +367,6 @@ def create_container_remote(remote_name, remote_url, package, policy_type, tag, 
 
     except Exception:  # pylint: disable=broad-exception-caught
         logger.error("Failed to create or update the container remote")
-        return False
-
-
-def create_container_remote_digest(remote_name, remote_url, package, policy_type, logger):
-    """
-    Creates a container remote for a given package.
-    Args:
-        remote_name (str): The name of the remote.
-        remote_url (str): The URL of the remote.
-        package (str): The package to create the remote for.
-        policy_type (str): The policy type for the remote.
-    Returns:
-        bool: True if the remote was created or updated successfully, False otherwise.
-    Raises:
-        Exception: If there was an error creating or updating the remote.
-    """
-    try:
-        remote_name = validate_repository_id(remote_name)
-        remote_url = validate_repository_url(remote_url)
-        package = validate_container_reference(package)
-        policy_type = validate_container_policy(policy_type)
-        remote_exists, _remote_details = query_pulp_object(
-            pulp_container_commands["show_remote"] % remote_name,
-            logger,
-            execute_command,
-        )
-        if remote_exists is None:
-            logger.error("Unable to determine digest remote state")
-            return False
-        if remote_exists is False:
-            command = build_container_remote_command(
-                "create", name=remote_name, url=remote_url,
-                upstream_name=package, policy=policy_type,
-            )
-            result = execute_command(command, logger)
-            if result:
-                logger.info(f"Remote created successfully: {remote_name}")
-            return result
-
-        logger.info(f"Remote {remote_name} already exists.")
-        command = build_container_remote_command(
-            "update", name=remote_name, url=remote_url,
-            upstream_name=package, policy=policy_type,
-        )
-        result = execute_command(command, logger)
-        if result:
-            logger.info(f"Remote updated successfully: {remote_name}")
-        return result
-    except Exception:  # pylint: disable=broad-exception-caught
-        logger.error("Failed to create the container remote")
         return False
 
 
@@ -412,20 +431,17 @@ def _process_configured_registry_image(
     remote_name = validate_repository_id(remote_name)
     package_identifier = package_reference
 
-    tag_val = None
-    if "tag" in package:
-        tag_val = render_catalog_placeholders(
-            package["tag"], version_variables, "configured registry image tag"
-        )
-        tag_val = validate_container_tag(tag_val)
-        package_identifier += f":{package['tag']}"
-    elif "digest" in package:
-        tag_val = validate_container_digest(package["digest"])
-        package_identifier += f":{package['digest']}"
+    tag_val = render_catalog_placeholders(
+        package["tag"], version_variables, "configured registry image tag"
+    )
+    tag_val = validate_container_tag(tag_val)
+    package_identifier += f":{package['tag']}"
+    digest_val = _pinned_digest(package)
+    include_val, replaced_tag = _remote_include(tag_val, digest_val)
 
-    image_state = _image_already_synced(
-        repository_name, tag_val, logger, architecture
-    ) if tag_val else False
+    image_state = _image_ready(
+        repository_name, tag_val, digest_val, logger, architecture
+    )
     if image_state is None:
         raise RuntimeError("Container image state is unknown")
     if image_state is True:
@@ -439,7 +455,8 @@ def _process_configured_registry_image(
                 package_content,
                 policy_type,
                 logger,
-                tag=tag_val if "tag" in package else None,
+                tag=include_val,
+                replaces=replaced_tag,
             )
         if not result:
             raise RuntimeError(f"Failed to reconcile remote: {remote_name}")
@@ -450,24 +467,25 @@ def _process_configured_registry_image(
         )
         return "Success", package_identifier
 
-    if "tag" in package:
-        tag_valid = validate_tag_via_pulp_sync(
-            image_name=package_reference,
-            tag=tag_val,
-            logger=logger,
-            execute_command=execute_command,
-            create_container_repository=create_container_repository,
-            get_repo_url_and_content=get_repo_url_and_content,
-            registry_context=registry_context,
-            package_content=package_content,
-            create_configured_remote=create_or_update_configured_remote,
+    # A pinned image is synced by its digest, so the upstream tag need not
+    # exist; a digest upstream no longer serves fails the sync itself.
+    tag_valid = digest_val is not None or validate_tag_via_pulp_sync(
+        image_name=package_reference,
+        tag=tag_val,
+        logger=logger,
+        execute_command=execute_command,
+        create_container_repository=create_container_repository,
+        get_repo_url_and_content=get_repo_url_and_content,
+        registry_context=registry_context,
+        package_content=package_content,
+        create_configured_remote=create_or_update_configured_remote,
+    )
+    if not tag_valid:
+        logger.error(
+            "SKIPPING: Tag '%s' does not exist upstream for %s.",
+            tag_val, package["package"]
         )
-        if not tag_valid:
-            logger.error(
-                "SKIPPING: Tag '%s' does not exist upstream for %s.",
-                tag_val, package["package"]
-            )
-            return "Skipped-InvalidTag", package_identifier
+        return "Skipped-InvalidTag", package_identifier
 
     with repository_creation_lock:
         result = create_container_repository(repository_name, logger)
@@ -485,14 +503,15 @@ def _process_configured_registry_image(
             package_content,
             policy_type,
             logger,
-            tag=tag_val if "tag" in package else None,
+            tag=include_val,
+            replaces=replaced_tag,
         )
         if not result:
             raise RuntimeError(f"Failed to reconcile remote: {remote_name}")
 
-        image_state = _image_already_synced(
-            repository_name, tag_val, logger, architecture
-        ) if tag_val else False
+        image_state = _image_ready(
+            repository_name, tag_val, digest_val, logger, architecture
+        )
         if image_state is None:
             raise RuntimeError("Container image state is unknown")
         if image_state is True:
@@ -506,10 +525,15 @@ def _process_configured_registry_image(
             logger,
             tag=tag_val,
             architecture=architecture,
+            digest=digest_val,
         )
         if result is False or (
             isinstance(result, dict) and result.get("returncode", 1) != 0
         ):
+            _log_pinned_sync_failure(
+                digest_val, package_identifier, registry_context["base_url"],
+                logger,
+            )
             raise RuntimeError(f"Failed to sync repository: {repository_name}")
 
     return "Success", package_identifier
@@ -556,6 +580,8 @@ def process_image(package, status_file_path, version_variables,
     if logger is None and hasattr(architecture, "info"):
         logger = architecture
         architecture = None
+    if logger is None:
+        logger = logging.getLogger(__name__)
     logger.info(f"--- {process_image.__name__} START ---")
     status = "Success"
     result = False
@@ -579,21 +605,52 @@ def process_image(package, status_file_path, version_variables,
         )
         return "Failed"
 
+    if "tag" not in package:
+        # Catalog images carry a tag and an optional digest. A pinned image is
+        # synced by its digest and published under its tag, so both are needed.
+        logger.error(
+            "Container image %s has no tag; pinned images need tag and digest",
+            package_reference,
+        )
+        write_status_to_file(
+            status_file_path, package_reference, package.get("type", "image"),
+            "Failed", logger, file_lock,
+            error_message="Image entry has no tag; pinned images need tag and digest",
+        )
+        return "Failed"
+
+    try:
+        _pinned_digest(package)
+    except ValueError:
+        # Reject a mistyped digest before any download or Pulp change.
+        logger.error(
+            "Container image %s:%s has invalid digest '%s'; expected sha256: "
+            "followed by 64 lowercase hex characters",
+            package_reference, package["tag"], package.get("digest"),
+        )
+        write_status_to_file(
+            status_file_path, f"{package_reference}:{package['tag']}",
+            package.get("type", "image"), "Failed", logger, file_lock,
+            error_message="Image digest is malformed; expected sha256: plus 64 hex characters",
+        )
+        return "Failed"
+
     source_registry = package.get("source_registry", "")
     registry_context = (registry_contexts or {}).get(source_registry)
     if registry_context:
-        # Build full package identifier with tag/digest before try block
+        # Build full package identifier before try block
         # so it's available for error reporting if exception occurs
-        package_identifier = package_reference
-        if "tag" in package:
-            package_identifier += f":{package['tag']}"
-        elif "digest" in package:
-            package_identifier += f":{package['digest']}"
+        package_identifier = f"{package_reference}:{package['tag']}"
 
         try:
             status, package_identifier = _process_configured_registry_image(
                 package, version_variables, registry_context, policy_type,
                 architecture, logger
+            )
+        except PinnedDigestMismatchError:
+            status = DIGEST_MISMATCH_STATUS
+            logger.error(
+                "Image %s failed digest verification", package_identifier
             )
         except Exception:  # pylint: disable=broad-exception-caught
             status = "Failed"
@@ -601,8 +658,8 @@ def process_image(package, status_file_path, version_variables,
                 "Failed to process configured registry image %s",
                 package_identifier,
             )
-        write_status_to_file(
-            status_file_path, package_identifier, package["type"], status, logger, file_lock
+        _write_image_status(
+            status_file_path, package_identifier, package["type"], status, logger
         )
         logger.info(f"--- {process_image.__name__} END ---")
         return status
@@ -629,34 +686,44 @@ def process_image(package, status_file_path, version_variables,
         # Reject unsupported catalog syntax before creating or changing any
         # Pulp object. Configured-registry tags cross the same boundary in
         # _process_configured_registry_image before its first Pulp operation.
-        if "tag" in package:
-            tag_val = validate_container_tag(
-                render_catalog_placeholders(
-                    package['tag'], version_variables, "public registry image tag"
-                )
+        tag_val = validate_container_tag(
+            render_catalog_placeholders(
+                package['tag'], version_variables, "public registry image tag"
             )
+        )
+        digest_val = _pinned_digest(package)
+        include_val, replaced_tag = _remote_include(tag_val, digest_val)
+        package_identifier += f":{package['tag']}"
 
-            # A later OS/version/architecture context can reuse the same
-            # physical multiarch Pulp image. Verify the exact tag, requested
-            # platform, and serving distribution before contacting upstream.
-            image_state = _image_already_synced(
-                repository_name, tag_val, logger, architecture
+        # A later OS/version/architecture context can reuse the same
+        # physical multiarch Pulp image. Verify the exact reference, requested
+        # platform, and serving distribution before contacting upstream.
+        image_state = _image_ready(
+            repository_name, tag_val, digest_val, logger, architecture
+        )
+        if image_state is None:
+            raise RuntimeError("Container image state is unknown")
+        if image_state is True:
+            logger.info(
+                "Reusing image %s from Pulp; upstream validation and sync "
+                "are not required.",
+                package_identifier,
             )
-            if image_state is None:
-                raise RuntimeError("Container image state is unknown")
-            if image_state is True:
-                package_identifier += f":{package['tag']}"
-                logger.info(
-                    "Reusing image %s from Pulp; upstream validation and sync "
-                    "are not required.",
-                    package_identifier,
-                )
-                write_status_to_file(
-                    status_file_path, package_identifier, package['type'],
-                    "Success", logger, file_lock
-                )
-                return "Success"
+            write_status_to_file(
+                status_file_path, package_identifier, package['type'],
+                "Success", logger, file_lock
+            )
+            return "Success"
 
+        if digest_val:
+            # The digest decides what is synced; the upstream tag may have
+            # moved. A digest upstream no longer serves fails the sync itself.
+            logger.info(
+                "Syncing pinned image %s by digest %s from %s",
+                package_identifier, digest_val, base_url,
+            )
+            tag_valid = True
+        else:
             logger.info(f"Validating tag '{tag_val}' for {package['package']}...")
             tag_valid = validate_tag_via_pulp_sync(
                 image_name=package_reference,
@@ -666,18 +733,17 @@ def process_image(package, status_file_path, version_variables,
                 create_container_repository=create_container_repository,
                 get_repo_url_and_content=get_repo_url_and_content
             )
-            if not tag_valid:
-                package_identifier += f":{package['tag']}"
-                logger.error(
-                    f"SKIPPING: Tag '{tag_val}' does not exist upstream "
-                    f"for {package['package']}."
-                )
-                status = "Skipped-InvalidTag"
-                write_status_to_file(
-                    status_file_path, package_identifier, package['type'],
-                    status, logger, file_lock
-                )
-                return status
+        if not tag_valid:
+            logger.error(
+                f"SKIPPING: Tag '{tag_val}' does not exist upstream "
+                f"for {package['package']}."
+            )
+            status = "Skipped-InvalidTag"
+            write_status_to_file(
+                status_file_path, package_identifier, package['type'],
+                status, logger, file_lock
+            )
+            return status
 
         # Create container repository first (must exist before idempotency check)
         with repository_creation_lock:
@@ -685,93 +751,59 @@ def process_image(package, status_file_path, version_variables,
         if result is False or (isinstance(result, dict) and result.get("returncode", 1) != 0):
             raise RuntimeError(f"Failed to create repository: {repository_name}")
 
-        # Process digest or tag
-        if "digest" in package:
-            tag_val = validate_container_digest(package['digest'])
-            package_identifier += f":{tag_val}"
-
-            with remote_creation_lock:
-                # Check idempotency for digest
-                image_state = _image_already_synced(
-                    repository_name, tag_val, logger, architecture
+        with remote_creation_lock:
+            # Recheck after upstream validation in case another caller made
+            # the shared repository ready while validation was in progress.
+            image_state = _image_ready(
+                repository_name, tag_val, digest_val, logger, architecture
+            )
+            if image_state is None:
+                raise RuntimeError("Container image state is unknown")
+            if image_state is True:
+                logger.info(f"Image {package_identifier} already synced. Skipping.")
+                write_status_to_file(
+                    status_file_path, package_identifier, package['type'],
+                    "Success", logger, file_lock
                 )
-                if image_state is None:
-                    raise RuntimeError("Container image state is unknown")
-                if image_state is True:
-                    logger.info(f"Image {package_identifier} already synced. Skipping.")
-                    write_status_to_file(
-                        status_file_path, package_identifier, package['type'],
-                        "Success", logger, file_lock
-                    )
-                    return "Success"
+                return "Success"
 
-                result = create_container_remote_digest(
-                    remote_name, base_url, package_content, policy_type, logger
+            if package['package'].startswith('docker.io/') and docker_username and docker_secret_token:
+                result = create_container_remote_with_auth(
+                    remote_name, base_url, package_content, policy_type,
+                    include_val, logger, docker_username, docker_secret_token,
+                    replaces=replaced_tag,
                 )
-                if result is False or (isinstance(result, dict) and result.get("returncode", 1) != 0):
-                    raise RuntimeError(f"Failed to create remote digest: {remote_name}")
-                result = sync_container_repository(
-                    repository_name,
-                    remote_name,
-                    package_content,
-                    logger,
-                    tag=tag_val,
-                    architecture=architecture,
+            else:
+                result = create_container_remote(
+                    remote_name, base_url, package_content, policy_type,
+                    include_val, logger, replaces=replaced_tag,
                 )
-                if result is False or (
-                        isinstance(result, dict)
-                        and result.get("returncode", 1) != 0):
-                    raise RuntimeError(
-                        f"Failed to sync repository: {repository_name}"
-                    )
-        elif "tag" in package:
-            package_identifier += f":{package['tag']}"
 
-            with remote_creation_lock:
-                # Recheck after upstream validation in case another caller made
-                # the shared repository ready while validation was in progress.
-                image_state = _image_already_synced(
-                    repository_name, tag_val, logger, architecture
+            if result is False or (isinstance(result, dict) and result.get("returncode", 1) != 0):
+                raise RuntimeError(f"Failed to create remote: {remote_name}")
+
+            # Sync and distribute (inside operation lock). A pinned image is
+            # synced by digest, checked for the target architecture, and then
+            # published under its catalog tag.
+            result = sync_container_repository(
+                repository_name, remote_name, package_content, logger,
+                tag=tag_val, architecture=architecture, digest=digest_val
+            )
+            if result is False or (isinstance(result, dict) and result.get("returncode", 1) != 0):
+                _log_pinned_sync_failure(
+                    digest_val, package_identifier, base_url, logger
                 )
-                if image_state is None:
-                    raise RuntimeError("Container image state is unknown")
-                if image_state is True:
-                    logger.info(f"Image {package_identifier} already synced. Skipping.")
-                    write_status_to_file(
-                        status_file_path, package_identifier, package['type'],
-                        "Success", logger, file_lock
-                    )
-                    return "Success"
+                raise RuntimeError(f"Failed to sync repository: {repository_name}")
 
-                if package['package'].startswith('docker.io/') and docker_username and docker_secret_token:
-                    result = create_container_remote_with_auth(
-                        remote_name, base_url, package_content, policy_type,
-                        tag_val, logger, docker_username, docker_secret_token
-                    )
-                else:
-                    result = create_container_remote(
-                        remote_name, base_url, package_content, policy_type, tag_val, logger
-                    )
-
-                if result is False or (isinstance(result, dict) and result.get("returncode", 1) != 0):
-                    raise RuntimeError(f"Failed to create remote: {remote_name}")
-
-                # Sync and distribute (inside operation lock)
-                # Pass tag_val if it exists (for tag-based images), otherwise None (for digest-based images)
-                tag_to_pass = tag_val if "tag" in package else None
-                result = sync_container_repository(
-                    repository_name, remote_name, package_content, logger,
-                    tag=tag_to_pass, architecture=architecture
-                )
-                if result is False or (isinstance(result, dict) and result.get("returncode", 1) != 0):
-                    raise RuntimeError(f"Failed to sync repository: {repository_name}")
-
+    except PinnedDigestMismatchError:
+        status = DIGEST_MISMATCH_STATUS
+        logger.error("Image %s failed digest verification", package_identifier)
     except Exception:  # pylint: disable=broad-exception-caught
         status = "Failed"
         logger.error("Failed to process the container image")
 
-    write_status_to_file(
-        status_file_path, package_identifier, package['type'], status, logger, file_lock
+    _write_image_status(
+        status_file_path, package_identifier, package['type'], status, logger
     )
     logger.info(f"--- {process_image.__name__} END ---")
     return status

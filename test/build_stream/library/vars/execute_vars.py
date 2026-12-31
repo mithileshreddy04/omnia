@@ -81,6 +81,71 @@ BSM_CREDENTIAL_KEYS = {
     "gitlab_token": "gitlab_root_token",
     "gitlab_project_id": "gitlab_project_id",
 }
+
+# =============================================================================
+# GITLAB MODE (build_stream_config.yml: gitlab_mode)
+# =============================================================================
+# hosted: Omnia installs GitLab CE and a runner on gitlab_host (SSH).
+# external: customer-managed GitLab reached only through its REST API.
+GITLAB_MODE_KEY = "gitlab_mode"
+GITLAB_MODE_HOSTED = "hosted"
+GITLAB_MODE_EXTERNAL = "external"
+GITLAB_MODES = (GITLAB_MODE_HOSTED, GITLAB_MODE_EXTERNAL)
+# Keys of build_stream_config.yml / build_stream_credentials.yml used in external mode.
+GITLAB_EXTERNAL_CONFIG_KEYS = {
+    "url": "gitlab_external_url",
+    "namespace": "gitlab_project_namespace",
+    "name": "gitlab_project_name",
+    "ca": "gitlab_ca_cert_path",
+    "branch": "gitlab_default_branch",
+    "visibility": "gitlab_project_visibility",
+    "hosted_host": "gitlab_host",
+}
+GITLAB_EXTERNAL_TOKEN_KEY = "gitlab_api_token"
+# Token of the external GitLab in test_creds.yml (./setup_env.sh --set-gitlab-token). The
+# cleanup checks need it because the cleanup deletes the BuildStream credential store.
+GITLAB_EXTERNAL_TEST_TOKEN_KEY = "external_gitlab_api_token"
+GITLAB_TOKEN_SETUP_HINT = (
+    "Set it with ./setup_env.sh --set-gitlab-token (a personal access token with the api scope)"
+)
+GITLAB_EXTERNAL_PROJECT_ID_KEY = "gitlab_project_id"
+GITLAB_DEFAULT_PROJECT_NAME = "omnia-catalog"
+GITLAB_DEFAULT_BRANCH = "main"
+GITLAB_DEFAULT_VISIBILITY = "private"
+
+# What the external_gitlab role creates (roles/external_gitlab/vars/main.yml).
+EXTERNAL_PROJECT_MARKER = "managed-by:omnia-buildstream"
+EXTERNAL_CI_TOKEN_NAME = "omnia-ci"
+EXTERNAL_CI_TOKEN_SCOPE = "api"
+EXTERNAL_CI_TOKEN_ACCESS_LEVEL = 40
+EXTERNAL_CI_TOKEN_MAX_DAYS = 360
+EXTERNAL_TRIGGER_DESCRIPTION = "Omnia Software Catalog Webhook"
+EXTERNAL_TRIGGER_TOKEN_FILE = ".gitlab_trigger_token"
+EXTERNAL_JOURNAL_FILE = "external_gitlab_journal.json"
+EXTERNAL_JOURNAL_SCHEMA_VERSION = 1
+EXTERNAL_JOURNAL_RESOURCE_TYPES = (
+    "project", "runner", "access_token", "trigger", "variable",
+)
+EXTERNAL_SUPPORTED_MAJOR_VERSIONS = (17, 18, 19)
+EXTERNAL_REQUIRED_SCOPES = ("api", "write_repository")
+EXTERNAL_MIN_NAMESPACE_ACCESS_LEVEL = 40
+EXTERNAL_PRIVATE_FILE_MODES = frozenset({"600", "400"})
+EXTERNAL_CA_MAX_MODE = 0o644
+# CI/CD variable -> (masked, protected) as configure_cicd_variables.yml sets them.
+EXTERNAL_CI_VARIABLES = {
+    "GITLAB_API_TOKEN": (True, True),
+    "BSM_API_URL": (False, False),
+    "BSM_API_USERNAME": (False, True),
+    "BSM_API_PASSWORD": (True, True),
+    "BSM_API_CERT": (False, False),
+    "BSM_LOG_TAIL_LINES": (False, False),
+}
+GITLAB_VERSION_PATH = "/version"
+GITLAB_TOKEN_SELF_PATH = "/personal_access_tokens/self"
+GITLAB_USER_PATH = "/user"
+GITLAB_PEM_CERT_MARKER = "BEGIN CERTIFICATE"
+GITLAB_PEM_KEY_MARKER = "PRIVATE KEY"
+
 BSM_CI_CLIENT_ID_VAR = "BSM_CLIENT_ID"
 BSM_CI_CLIENT_SECRET_VAR = "BSM_CLIENT_SECRET"
 
@@ -503,6 +568,7 @@ CMDS = {
     "journal_since": (
         "journalctl -u {unit} --since @{epoch} --no-pager -o short-iso"
     ),
+    "journal_tail": "journalctl -u {unit} -n {lines} --no-pager -o cat",
     # --- Network ---
     "port_listening": "ss -Htln 'sport = :'{port}",
     # --- Files ---
@@ -564,6 +630,8 @@ CMDS = {
     # Placeholders are quoted; the glob suffix stays outside the quotes.
     "log_remove_fixtures": "rm -f {directory}/fvt_*.log",
     "log_stat": "stat -c '%a|%C' {path}",
+    # Prints "<owner uid>|<octal mode>" (external GitLab CA, journal, trigger token).
+    "stat_owner_mode": "stat -c '%u|%a' {path}",
     "log_domain_copies": "ls -1 {base}/*/{name} 2>/dev/null",
     "omnia_sh": "cd {workdir} && ./omnia.sh {arguments}",
     "ansible_playbook": (
@@ -571,10 +639,27 @@ CMDS = {
         "if [ -n \"$OMNIA_VENV_PATH\" ]; then . \"$OMNIA_VENV_PATH/bin/activate\"; fi && "
         "cd {workdir} && ansible-playbook {playbook} {arguments}"
     ),
+    # --- ER-BSM-005: OIM Runner (read-only probes; values shell-quoted) ---
+    "getent_passwd": "getent passwd {name}",
+    "user_unit_active": "systemctl --user -M {account}@ is-active {unit}",
+    "nft_list_table": "nft list table inet {table}",
+    "account_can_write": "runuser -u {account} -- test -w {path}",
+    "ps_args": "ps -eo user=,args=",
+    "local_addresses": "hostname -I",
+    "account_podman": (
+        "cd {home} && XDG_RUNTIME_DIR=/run/user/{uid} runuser -u {account} -- "
+        "podman {verb} {arguments}"
+    ),
+    "account_tcp_probe": (
+        "cd {home} && XDG_RUNTIME_DIR=/run/user/{uid} runuser -u {account} -- "
+        "podman run --rm --pull=never --cap-drop=all --security-opt=no-new-privileges "
+        "--network {network} {image} nc -z -w 3 {address} {port}"
+    ),
+    "write_b64": "printf %s {data} | base64 -d > {path}",
 }
 
 # Templates whose {arguments} value is a pre-quoted argument string.
-RAW_ARGUMENT_CMDS = ("omnia_sh", "ansible_playbook")
+RAW_ARGUMENT_CMDS = ("omnia_sh", "ansible_playbook", "account_podman")
 
 # =============================================================================
 # SQL — values are validated before formatting (UUIDs, image group IDs).
@@ -667,4 +752,52 @@ SQL = {
         "FROM audit_events WHERE timestamp >= to_timestamp({epoch}) AND event_type IN "
         "('JOB_CLEANUP_SUBMITTED','JOB_CLEANED','JOB_CLEANUP_FAILED','RETENTION_DELETED');"
     ),
+}
+
+
+# =============================================================================
+# ER-BSM-005 — Runner routing and the OIM Runner (values match the product role)
+# =============================================================================
+RUNNER_MODE_KEY = "gitlab_runner_mode"
+RUNNER_TAGS_KEY = "gitlab_runner_tags"
+RUNNER_MODE_DEFAULTS = {"hosted": "gitlab_host", "external": "external"}
+OIM_RUNNER_ACCOUNT = "omnia-gl-runner"
+OIM_RUNNER_HOME = "/var/lib/omnia-gitlab-runner"
+OIM_RUNNER_CONFIG = f"{OIM_RUNNER_HOME}/config/config.toml"
+OIM_RUNNER_DESCRIPTION = "Omnia OIM Runner"
+OIM_RUNNER_SERVICE = "omnia-oim-runner.service"
+OIM_RUNNER_CONTAINER = "omnia-oim-runner"
+OIM_RUNNER_NETWORK = "omnia_oim_runner_net"
+OIM_RUNNER_QUADLET_ROOT = "/etc/containers/systemd/users"
+OIM_RUNNER_FIREWALL_TABLE = "omnia_oim_runner"
+OIM_RUNNER_ACCESS_LEVEL = "ref_protected"
+OIM_RUNNER_SERVER_MAJOR = 19
+OIM_RUNNER_JOURNAL_TYPES = ("oim_runner", "oim_runtime")
+ROOTFUL_PODMAN_SOCKET = "/run/podman/podman.sock"
+RUNNER_PREFLIGHT_BUDGET_SECONDS = 60
+RUNNER_MAX_TAGS = 10
+ROUTED_CI_FILES = (
+    ".gitlab-ci-build.yml", ".gitlab-ci-cadence.yml", ".gitlab-ci-deploy.yml",
+    ".gitlab-ci-deploy-child-template.yml", ".gitlab-ci-cleanup.yml",
+    ".gitlab-ci-cleanup-child-template.yml",
+)
+PARENT_CI_FILE = ".gitlab-ci.yml"
+CI_GLOBAL_KEYWORDS = (
+    "default", "include", "stages", "variables", "workflow", "spec", "image",
+    "services", "cache", "before_script", "after_script",
+)
+# Token shapes that must never appear in evidence (PAT, Runner, trigger, deploy).
+SECRET_TOKEN_PATTERN = r"\b(glpat|glrt|glptt|gldt)-[A-Za-z0-9_-]{10,}"
+RUNNER_PREFLIGHT_MISMATCH = "No online project Runner carries every configured tag"
+RUNNER_PREFLIGHT_FAILED_CLOSED = "Runner preflight failed closed"
+RUNNER_MODE_SWITCH_REFUSED = "Run the Build Stream GitLab cleanup to remove the OIM Runner first"
+RUNNER_ROUTING_INVALID = "No GitLab or OIM resource was changed"
+# Defaults for the runner_routing section of test_config.yml.
+RUNNER_ROUTING_DEFAULTS = {
+    "allow_mutation": False,
+    "denied_oim_ports": [5432, 8200],
+    "absent_tag": "omnia-fvt-absent-tag",
+    "untrusted_ca_path": "",
+    "http_url": "",
+    "job_image": "",
 }

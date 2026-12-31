@@ -83,6 +83,27 @@ PRECHECK_TEST_CASES: dict[str, dict[str, str]] = {
         "title": "Verify node_mount_point is set when node_key is specified",
         "component": "Mount config node_key consistency",
     },
+    # ── local_storage validation (V013-V017) — ER-ORCH-011 Story 1 ──
+    "precheck_local_storage_declarations": {
+        "id": "ORCH_FVT_PRECHECK_V013",
+        "title": "Verify local_storage required fields and valid enums",
+        "component": "local_storage field validation",
+    },
+    "precheck_local_storage_targeting": {
+        "id": "ORCH_FVT_PRECHECK_V014",
+        "title": "Verify local_storage targets only service Kubernetes groups",
+        "component": "local_storage group targeting",
+    },
+    "precheck_local_storage_semantic_rules": {
+        "id": "ORCH_FVT_PRECHECK_V015",
+        "title": "Verify local_storage semantic rules — Kafka on workers, etcd no nofail",
+        "component": "local_storage semantic rules",
+    },
+    "precheck_local_storage_etcd_nfs_fallback": {
+        "id": "ORCH_FVT_PRECHECK_V016",
+        "title": "Verify etcd uses NFS when no etcd disk entry is declared",
+        "component": "local_storage etcd NFS fallback",
+    },
     # ── OIM readiness (V100-V118) ───────────────────────────────────
     "oim_cpu_threshold": {
         "id": "ORCH_FVT_PRECHECK_V100",
@@ -382,6 +403,58 @@ PROVISION_TEST_CASES: dict[str, dict[str, str]] = {
         "title": "Verify build_status.yml architecture key consistency",
         "component": "Boot image architecture",
     },
+    "flexible_group_identity": {
+        "id": "ORCH_FVT_PROVISION_V011",
+        "title": "Validate flexible-group identity and platform boundary",
+        "component": "Flexible group identity",
+    },
+    "flexible_group_routing": {
+        "id": "ORCH_FVT_PROVISION_V012",
+        "title": "Catalog flexible group classification, routing, and bolt-on isolation",
+        "component": "Flexible group routing",
+    },
+    "flexible_group_integrated_fixtures": {
+        "id": "ORCH_FVT_PROVISION_V013",
+        "title": "Integrated flexible group catalog contract verification",
+        "component": "Flexible group catalog fixtures",
+    },
+    "flexible_group_image_fallback": {
+        "id": "ORCH_FVT_PROVISION_V014",
+        "title": (
+            "Verify Image Build Manager fallback contracts preserve valid "
+            "fg_ identity and artifacts"
+        ),
+        "component": "Flexible group image fallback",
+    },
+    "flexible_group_standard_regression": {
+        "id": "ORCH_FVT_PROVISION_V015",
+        "title": (
+            "Verify standard functional group fallback contracts remain "
+            "compatible alongside flexible groups"
+        ),
+        "component": "Standard group contract regression",
+    },
+    "flexible_group_add": {
+        "id": "ORCH_FVT_PROVISION_V016",
+        "title": (
+            "Verify flexible functional group add operation proceeds "
+            "without repo_status.yml"
+        ),
+        "component": "Flexible group lifecycle",
+    },
+    "flexible_group_configure": {
+        "id": "ORCH_FVT_PROVISION_V017",
+        "title": (
+            "Verify flexible functional group configure operation proceeds "
+            "without repo_status.yml"
+        ),
+        "component": "Flexible group lifecycle",
+    },
+    "flexible_group_lifecycle_integration": {
+        "id": "ORCH_FVT_PROVISION_V018",
+        "title": "Publish flexible groups in lifecycle runs",
+        "component": "Flexible group lifecycle",
+    },
 }
 
 PXEBOOT_TEST_CASES: dict[str, dict[str, str]] = {  # pylint: disable=syntax-error
@@ -538,6 +611,43 @@ PXEBOOT_TEST_CASES: dict[str, dict[str, str]] = {  # pylint: disable=syntax-erro
         "id": "ORCH_FVT_PXEBOOT_V021",
         "title": "Verify Kubernetes local-etcd reboot persistence",
         "component": "Kubernetes local-etcd reboot persistence",
+    },
+    # ── Kafka local disk — ER-ORCH-011 Story 3 ──────────────────────
+    "kafka_node_label": {
+        "id": "ORCH_FVT_PXEBOOT_V630",
+        "title": "Verify Kafka node label follows disk status and disable-marker state",
+        "component": "Kafka node label",
+    },
+    "kafka_disk_status_file": {
+        "id": "ORCH_FVT_PXEBOOT_V631",
+        "title": "Verify per-node Kafka disk status file exists and reports valid result",
+        "component": "Kafka disk status file",
+    },
+    # ── TopoLVM / Kafka StorageClass — ER-ORCH-011 Story 4 ──────────────────
+    "topolvm_installed_when_kafka_declared": {
+        "id": "ORCH_FVT_PXEBOOT_V640",
+        "title": "TC-FVT-012: TopoLVM installed only when a Kafka disk is declared",
+        "component": "TopoLVM install",
+    },
+    "topolvm_capacity_per_node": {
+        "id": "ORCH_FVT_PXEBOOT_V641",
+        "title": "TC-FVT-012: TopoLVM reports declared VG capacity on Kafka-labelled nodes",
+        "component": "TopoLVM capacity",
+    },
+    "kafka_storageclass_properties": {
+        "id": "ORCH_FVT_PXEBOOT_V642",
+        "title": "TC-FVT-013: Kafka StorageClass has required properties",
+        "component": "Kafka StorageClass properties",
+    },
+    "default_storageclass_unchanged": {
+        "id": "ORCH_FVT_PXEBOOT_V643",
+        "title": "TC-FVT-013: Default StorageClass is unchanged after TopoLVM install",
+        "component": "Default StorageClass",
+    },
+    "topolvm_kafka_dynamic_provisioning": {
+        "id": "ORCH_FVT_PXEBOOT_V644",
+        "title": "Verify a claim on the Kafka TopoLVM StorageClass binds and is removed",
+        "component": "Kafka TopoLVM provisioning",
     },
     "kubernetes_recovery": {
         "id": "ORCH_FVT_PXEBOOT_V022",
@@ -926,7 +1036,10 @@ PXEBOOT_TEST_CASES: dict[str, dict[str, str]] = {  # pylint: disable=syntax-erro
     },
     "hpc_benchmarks_prerequisites": {
         "id": "ORCH_FVT_PXEBOOT_V225",
-        "title": "Verify benchmark prerequisites: script, platform, tools list, mount (NFS export informational)",
+        "title": (
+            "Verify benchmark prerequisites: script, platform, tools list, "
+            "mount (NFS export informational)"
+        ),
         "component": "HPC benchmarks prerequisites",
     },
     "hpc_benchmarks_staging_fingerprint_idempotency": {
@@ -1288,6 +1401,16 @@ PXEBOOT_TEST_CASES: dict[str, dict[str, str]] = {  # pylint: disable=syntax-erro
         "id": "ORCH_FVT_PXEBOOT_V501",
         "title": "Verify Slurm compute node re-addition lifecycle",
         "component": "Slurm node re-addition",
+    },
+    "k8s_node_remove": {
+        "id": "ORCH_FVT_PXEBOOT_V531",
+        "title": "Verify Kubernetes worker node removal lifecycle",
+        "component": "Kubernetes node removal",
+    },
+    "k8s_node_add": {
+        "id": "ORCH_FVT_PXEBOOT_V532",
+        "title": "Verify Kubernetes worker node re-addition lifecycle",
+        "component": "Kubernetes node re-addition",
     },
     # ── DCGM / CUDA verification (ORCH_FVT_PXEBOOT_V501-V518) ─────────
     "dcgm_cuda_validation": {
@@ -1815,6 +1938,118 @@ PXEBOOT_TEST_CASES: dict[str, dict[str, str]] = {  # pylint: disable=syntax-erro
         "title": "Verify IB addresses assigned on each node match ib_addr_mode",
         "component": "IPoIB mode address assignment",
     },
+    # ── Ordered reboot scenarios (V900 series) ─────────────────────────
+    "slurm_ordered_reboot": {
+        "id": "ORCH_FVT_PXEBOOT_V900",
+        "title": "Verify ordered Slurm cluster shutdown and power-on",
+        "component": "Slurm ordered cluster reboot",
+    },
+    "k8s_ordered_reboot": {
+        "id": "ORCH_FVT_PXEBOOT_V901",
+        "title": "Verify ordered Kubernetes cluster shutdown and power-on",
+        "component": "Kubernetes ordered cluster reboot",
+    },
+    # ── Flexible group composition validation (V720 series, ER-MAIN-003) ──
+    "fg_expected_packages": {
+        "id": "ORCH_FVT_PXEBOOT_V721",
+        "title": "Derive expected package list from software definition",
+        "component": "FG expected package list",
+    },
+    "fg_scoped_validation": {
+        "id": "ORCH_FVT_PXEBOOT_V722",
+        "title": "Verify scoped flexible group validation and rejection of unknown groups",
+        "component": "FG scoped validation",
+    },
+    "fg_installed_packages": {
+        "id": "ORCH_FVT_PXEBOOT_V723",
+        "title": "Verify installed packages on deployed flexible group nodes",
+        "component": "FG installed packages",
+    },
+    "fg_services_and_cloudinit": {
+        "id": "ORCH_FVT_PXEBOOT_V724",
+        "title": "Verify service health and cloud-init completion on flexible group nodes",
+        "component": "FG services and cloud-init",
+    },
+    "fg_unreachable_partial": {
+        "id": "ORCH_FVT_PXEBOOT_V725",
+        "title": "Handle unreachable flexible group nodes with partial status",
+        "component": "FG unreachable and partial",
+    },
+    "fg_validation_results": {
+        "id": "ORCH_FVT_PXEBOOT_V726",
+        "title": (
+            "Ensure flexible group validation results are structured per-node, "
+            "per-stage, and redacted"
+        ),
+        "component": "FG validation results",
+    },
+    "fg_non_pulp_repositories": {
+        "id": "ORCH_FVT_PXEBOOT_V727",
+        "title": "Verify flexible group validation independence from Pulp and repo_status.yml",
+        "component": "FG non-Pulp repositories",
+    },
+    "fg_buildstream_validate": {
+        "id": "ORCH_FVT_PXEBOOT_V729",
+        "title": "Verify flexible group validation in BuildStream validate stage",
+        "component": "FG BuildStream validate integration",
+    },
+    "fg_recovery_validation": {
+        "id": "ORCH_FVT_PXEBOOT_V728",
+        "title": "Verify flexible group validation after ER-ORCH-009 recovery",
+        "component": "FG recovery validation",
+    },
+    "fg_integration_matrix": {
+        "id": "ORCH_FVT_PXEBOOT_V730",
+        "title": (
+            "Verify integration matrix deployment combinations "
+            "(pure-FG, mixed, hybrid across x86_64 and aarch64)"
+        ),
+        "component": "FG integration matrix",
+    },
+    "fg_reference_slurm_node": {
+        "id": "ORCH_FVT_PXEBOOT_V731",
+        "title": "Verify reference Slurm node FG end-to-end validation and daemon version check",
+        "component": "FG reference Slurm node",
+    },
+    "fg_release_qualification_single_build": {
+        "id": "ORCH_FVT_PXEBOOT_V732",
+        "component": "FG single-build release qualification",
+        "title": "Verify minimum release suite passes on a single qualifying build",
+    },
+    "fg_pipeline_evidence_dual_gitlab": {
+        "id": "ORCH_FVT_PXEBOOT_V733",
+        "component": "FG dual GitLab pipeline evidence",
+        "title": "Verify pipeline-level evidence on both hosted and external GitLab modes",
+    },
+    "fg_manage_configure_contract": {
+        "id": "ORCH_FVT_PXEBOOT_V734",
+        "component": "FG manage configure contract",
+        "title": (
+            "Playbook contract: configure routes BSS and metadata without "
+            "re-registration (static, no live run)"
+        ),
+    },
+    "fg_manage_image_override_contract": {
+        "id": "ORCH_FVT_PXEBOOT_V735",
+        "component": "FG manage image override contract",
+        "title": (
+            "Playbook contract: image_override bypasses the build_status image "
+            "gate (static, no live run)"
+        ),
+    },
+    "fg_active_deployment_cell": {
+        "id": "ORCH_FVT_PXEBOOT_V737",
+        "component": "FG live deployment cell",
+        "title": "Verify the live deployment combination and architecture on the candidate build",
+    },
+    "fg_manage_remove_contract": {
+        "id": "ORCH_FVT_PXEBOOT_V736",
+        "component": "FG manage remove contract",
+        "title": (
+            "Playbook contract: remove targets metadata, BSS and SMD group in "
+            "order (static, no live run)"
+        ),
+    },
 }
 
 CLEANUP_TEST_CASES: dict[str, dict[str, str]] = {
@@ -1838,6 +2073,10 @@ CLEANUP_TEST_CASES: dict[str, dict[str, str]] = {
         "id": "ORCH_FVT_CLEANUP_V004",
         "title": "Verify Kubernetes shared-data and storage cleanup",
     },
+    "cleanup_kafka_local_storage": {
+        "id": "ORCH_FVT_CLEANUP_V011",
+        "title": "Verify Kafka local storage teardown postconditions",
+    },
     "cleanup_artifacts": {
         "id": "ORCH_FVT_CLEANUP_V005",
         "title": "Verify cleanup artifacts and preserved inputs",
@@ -1845,6 +2084,22 @@ CLEANUP_TEST_CASES: dict[str, dict[str, str]] = {
     "cleanup_credentials": {
         "id": "ORCH_FVT_CLEANUP_V006",
         "title": "Verify cleanup credential policy",
+    },
+    "cleanup_nfs_slurm": {
+        "id": "ORCH_FVT_CLEANUP_V007",
+        "title": "Empty the Slurm NFS share when cleanup_slurm is true",
+    },
+    "cleanup_nfs_k8s": {
+        "id": "ORCH_FVT_CLEANUP_V008",
+        "title": "Empty the Kubernetes NFS share when cleanup_k8s is true",
+    },
+    "cleanup_nfs_slurm_detached": {
+        "id": "ORCH_FVT_CLEANUP_V009",
+        "title": "Verify the Slurm NFS share is unmounted and not in fstab",
+    },
+    "cleanup_nfs_k8s_detached": {
+        "id": "ORCH_FVT_CLEANUP_V010",
+        "title": "Verify the Kubernetes NFS share is unmounted and not in fstab",
     },
 }
 
@@ -1912,6 +2167,29 @@ NFT_TEST_CASES: dict[str, dict[str, str]] = {
         "id": "ORCH_NFT_016",
         "title": "Measure IPoIB artifact generation throughput at scale",
     },
+    "fg_validation_node_latency": {
+        "id": "ORCH_NFT_017",
+        "title": "Verify flexible group per-node validation completes within 60s",
+    },
+    "fg_validation_batch_duration": {
+        "id": "ORCH_NFT_018",
+        "title": "Verify 100-node flexible group validation completes within 15m",
+    },
+    "fg_validation_redaction_security": {
+        "id": "ORCH_NFT_019",
+        "title": "Verify secret redaction and credential protection in validation output",
+    },
+    "fg_validation_safe_parsing": {
+        "id": "ORCH_NFT_020",
+        "title": "Verify safe parsing and exact group matching in validation",
+    },
+    "fg_validate_stage_limit": {
+        "id": "ORCH_NFT_021",
+        "title": (
+            "Verify flexible group validation completes within 150-minute "
+            "validate stage limit"
+        ),
+    },
 }
 
 TEST_CASES: dict[str, dict[str, str]] = {
@@ -1921,6 +2199,190 @@ TEST_CASES: dict[str, dict[str, str]] = {
     **PXEBOOT_TEST_CASES,
     **CLEANUP_TEST_CASES,
     **NFT_TEST_CASES,
+    "deploy_full_playbook": {
+        "id": "ORCH_FVT_FULL_PLAYBOOK_E001",
+        "title": "Deploy orchestrator (complete playbook, no tags)",
+    },
+    # ── Validate — Phase 3: external contract orchestrator ─────────────
+    "deploy_external_orchestrator_contracts": {
+        "id": "ORCH_FVT_VALIDATE_E001",
+        "title": "Phase 3: run repo_manager + image_build_manager on OIM1, fetch contracts",
+    },
+    "ipv6_ib_dual_stack_nmcli_profile": {
+        "id": "ORCH_FVT_IPV6_E030",
+        "title": "Dual-stack NM profile correctly rendered",
+        "component": "IPoIB IPv6 publication",
+    },
+    "ipv6_ib_no_ipoib_gateway": {
+        "id": "ORCH_FVT_IPV6_E031",
+        "title": "No IPoIB gateway or default route created",
+        "component": "IPoIB IPv6 publication",
+    },
+    "ipv6_ib_privacy_extensions_disabled": {
+        "id": "ORCH_FVT_IPV6_E032",
+        "title": "Privacy extensions disabled on IPoIB interface",
+        "component": "IPoIB IPv6 publication",
+    },
+    "ipv6_ib_gateway_in_allocation_rejected": {
+        "id": "ORCH_FVT_IPV6_E033",
+        "title": "Routed input rejected with specific error",
+        "component": "IPoIB IPv6 publication",
+    },
+    "ipv6_ib_smd_receives_both_families": {
+        "id": "ORCH_FVT_IPV6_E034",
+        "title": "SMD includes all applicable approved addresses",
+        "component": "IPoIB IPv6 publication",
+    },
+    "ipv6_ib_smd_multi_rail": {
+        "id": "ORCH_FVT_IPV6_E035",
+        "title": "Multi-rail node has two SMD interface entries",
+        "component": "IPoIB IPv6 publication",
+    },
+    "ipv6_ib_reapplication_same_output": {
+        "id": "ORCH_FVT_IPV6_E040",
+        "title": "Reapplying unchanged snapshot is idempotent",
+        "component": "IPoIB IPv6 publication",
+    },
+    "ipv6_ib_changed_snapshot_triggers_reapplication": {
+        "id": "ORCH_FVT_IPV6_E041",
+        "title": "Changed snapshot triggers reapplication",
+        "component": "IPoIB IPv6 publication",
+    },
+    "ipv6_ib_dual_stack_accepted": {
+        "id": "ORCH_FVT_IPV6_E001",
+        "title": "Dual-stack mode accepts both IPv4 and IPv6",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_dual_stack_missing_ipv6_prefix_rejected": {
+        "id": "ORCH_FVT_IPV6_E002",
+        "title": "Missing IPv6 prefix in dual-stack is rejected",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_ipv6_only_mode_accepted": {
+        "id": "ORCH_FVT_IPV6_E003",
+        "title": "IPv6-only mode works without IPv4 addresses",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_ipv6_only_no_ipv4_required": {
+        "id": "ORCH_FVT_IPV6_E004",
+        "title": "IPv6-only interface has no IPv4 requirement",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_ipv4_only_passes_validation": {
+        "id": "ORCH_FVT_IPV6_E005",
+        "title": "Existing IPv4-only configurations not disrupted",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_ipv4_only_legacy_adapter_works": {
+        "id": "ORCH_FVT_IPV6_E006",
+        "title": "IPv4-only interface projects to flat IB_IPV4",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_malformed_prefix_rejected": {
+        "id": "ORCH_FVT_IPV6_E007",
+        "title": "Malformed prefix rejected before provisioning",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_overlapping_prefix_addresses_detected": {
+        "id": "ORCH_FVT_IPV6_E008",
+        "title": "Overlapping prefix addresses are detected",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_ipv4_prefix_for_ipv6_family_rejected": {
+        "id": "ORCH_FVT_IPV6_E009",
+        "title": "Wrong address family prefix is rejected",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_single_interface_produces_one_item": {
+        "id": "ORCH_FVT_IPV6_E010",
+        "title": "Single-interface host produces one-item collection",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_multi_interface_produces_multi_item": {
+        "id": "ORCH_FVT_IPV6_E011",
+        "title": "Multi-interface host produces multi-item collection",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_multi_interface_same_workflow": {
+        "id": "ORCH_FVT_IPV6_E012",
+        "title": "Both interfaces use the same normalization path",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_reserved_allocation_rejected": {
+        "id": "ORCH_FVT_IPV6_E013",
+        "title": "Reserved allocation not rendered",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_retired_allocation_rejected": {
+        "id": "ORCH_FVT_IPV6_E014",
+        "title": "Retired allocation not rendered",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_invalid_address_rejected_with_identity": {
+        "id": "ORCH_FVT_IPV6_E015",
+        "title": "Invalid address rejected with full identity",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_address_outside_prefix_rejected": {
+        "id": "ORCH_FVT_IPV6_E016",
+        "title": "Address outside approved_prefix rejected",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_prohibited_loopback_address_rejected": {
+        "id": "ORCH_FVT_IPV6_E017",
+        "title": "Loopback address rejected in semantic check",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_compressed_expanded_duplicates": {
+        "id": "ORCH_FVT_IPV6_E018",
+        "title": "Compressed and expanded IPv6 are duplicates",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_different_addresses_not_duplicate": {
+        "id": "ORCH_FVT_IPV6_E019",
+        "title": "Different addresses are not flagged as duplicates",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_same_snapshot_produces_same_output": {
+        "id": "ORCH_FVT_IPV6_E020",
+        "title": "Reapplying unchanged snapshot is idempotent",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_same_snapshot_revalidation": {
+        "id": "ORCH_FVT_IPV6_E021",
+        "title": "Same snapshot re-validates without errors",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_failed_node_no_artifacts_valid_node_proceeds": {
+        "id": "ORCH_FVT_IPV6_E022",
+        "title": "Failed node produces no artifacts",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_multiple_errors_on_one_node_all_collected": {
+        "id": "ORCH_FVT_IPV6_E023",
+        "title": "Multiple errors on one node are all reported",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_file_load_and_full_pipeline": {
+        "id": "ORCH_FVT_IPV6_E024",
+        "title": "End-to-end pipeline from file to validated nodes",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_engine_schema_validation": {
+        "id": "ORCH_FVT_IPV6_E025",
+        "title": "Validation engine dispatches L1 correctly",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_engine_semantic_validation": {
+        "id": "ORCH_FVT_IPV6_E026",
+        "title": "Validation engine dispatches L2 correctly",
+        "component": "IPoIB IPv6 allocation",
+    },
+    "ipv6_ib_engine_schema_rejects_invalid": {
+        "id": "ORCH_FVT_IPV6_E027",
+        "title": "Validation engine L1 rejects invalid input",
+        "component": "IPoIB IPv6 allocation",
+    },
 }
 
 
@@ -1986,9 +2448,12 @@ TEST_ORDER_BLOCKS: dict[str, dict[str, int]] = {
         "vast_storage": 42100,
         "kubernetes_recovery": 42200,
         "slurm_recovery": 42300,
+        "slurm_ordered_reboot": 42350,
+        "k8s_ordered_reboot": 42360,
         "slurm_lifecycle": 42400,
         "ipoib_network": 42500,
         "ipoib_resilience": 42600,
+        "flexible_groups": 42700,
     },
     "cleanup": {
         "root": 50000,
@@ -2002,5 +2467,9 @@ TEST_ORDER_BLOCKS: dict[str, dict[str, int]] = {
     "nft": {
         "root": 60000,
         "ipoib": 60100,
+    },
+    "validate": {
+        "root": 70000,
+        "ipv6_ib": 70100,
     },
 }

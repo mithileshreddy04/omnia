@@ -163,6 +163,18 @@ TEST_CASES = {
         "id": "UTILS_FVT_COLLECT_V012",
         "title": "Verify log bundle contains log files with content",
     },
+    "collect_bundle_worker_pod_logs": {
+        "id": "UTILS_FVT_COLLECT_V013",
+        "title": "Verify log bundle contains worker pod log directories",
+    },
+    "collect_bundle_local_storage_status": {
+        "id": "UTILS_FVT_COLLECT_V014",
+        "title": "Verify log bundle contains per-node local storage status files",
+    },
+    "utils_flexible_group_log_collection": {
+        "id": "TC_FVT_utils_013",
+        "title": "Verify Utils flexible group log collection with role-prefix routing and evidence",
+    },
 
     # ══════════════════════════════════════════════════════════════════════════
     # NEGATIVE TEST CASES - COLLECT
@@ -863,6 +875,68 @@ TEST_CASES = {
     "nft_logging_completeness": {
         "id": "UTILS_NFT_OCI_IMAGE_INGEST_N005",
         "title": "Logging completeness",
+    },
+    # --- UT test cases (TC-UT-001 through TC-UT-008) ---
+    "ut_input_schema_validation": {
+        "id": "UTILS_UT_OCI_IMAGE_INGEST_U001",
+        "title": "Input schema validation module",
+    },
+    "ut_credential_key_rejection": {
+        "id": "UTILS_UT_OCI_IMAGE_INGEST_U002",
+        "title": "Credential-key rejection",
+    },
+    "ut_registry_connection_validator": {
+        "id": "UTILS_UT_OCI_IMAGE_INGEST_U003",
+        "title": "Registry connection validator",
+    },
+    "ut_boot_artifact_extractor": {
+        "id": "UTILS_UT_OCI_IMAGE_INGEST_U004",
+        "title": "Boot artifact extractor",
+    },
+    "ut_build_status_generator": {
+        "id": "UTILS_UT_OCI_IMAGE_INGEST_U005",
+        "title": "Build status generator",
+    },
+    "ut_s3_path_constructor": {
+        "id": "UTILS_UT_OCI_IMAGE_INGEST_U006",
+        "title": "S3 path constructor",
+    },
+    "ut_cleanup_handler": {
+        "id": "UTILS_UT_OCI_IMAGE_INGEST_U007",
+        "title": "Cleanup handler",
+    },
+    "ut_orchestrator_build_type_allow_list": {
+        "id": "UTILS_UT_OCI_IMAGE_INGEST_U008",
+        "title": "Orchestrator image build type allow-list",
+    },
+    # --- UT test cases for log collector local storage (ER-ORCH-011) ---
+    "ut_collect_worker_log_dirs": {
+        "id": "UTILS_UT_COLLECT_U001",
+        "title": "Verify worker pod log directories configured in vars",
+    },
+    "ut_collect_local_disk_prep_log": {
+        "id": "UTILS_UT_COLLECT_U002",
+        "title": "Verify local-disk-prep.log configured in vars",
+    },
+    "ut_collect_storage_config_file": {
+        "id": "UTILS_UT_COLLECT_U003",
+        "title": "Verify storage_config_file configured in vars",
+    },
+    "ut_collect_worker_tasks": {
+        "id": "UTILS_UT_COLLECT_U004",
+        "title": "Verify k8s_logs tasks collect worker log directories",
+    },
+    "ut_collect_nfs_status_tasks": {
+        "id": "UTILS_UT_COLLECT_U005",
+        "title": "Verify bundle tasks collect NFS status files",
+    },
+    "ut_validate_worker_pod_logs": {
+        "id": "UTILS_UT_COLLECT_U006",
+        "title": "Verify worker pod logs validator helper function",
+    },
+    "ut_validate_local_storage_status": {
+        "id": "UTILS_UT_COLLECT_U007",
+        "title": "Verify local storage status validator helper function",
     },
 }
 

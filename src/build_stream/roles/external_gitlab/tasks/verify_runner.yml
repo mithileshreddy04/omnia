@@ -1,0 +1,43 @@
+# Copyright 2026 Dell Inc. or its subsidiaries. All Rights Reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+---
+# Strict all-tags preflight before any CI file is synchronized, in both external
+# Runner modes (ER-BSM-005 FR-3). With an empty policy any online project Runner
+# qualifies (ER-BSM-003 behavior). Redirect, authorization, malformed-response and
+# TLS failures fail closed; only transient failures are retried within 60 seconds.
+- name: Verify an online Runner carries every configured tag
+  verify_gitlab_runners:
+    url: "{{ _egl_url }}"
+    token: "{{ gitlab_api_token }}"
+    project_id: "{{ _egl_project_id }}"
+    tags: "{{ _egl_policy.tags }}"
+    ca_cert_path: "{{ _egl_ca }}"
+    deadline: "{{ external_gitlab_preflight_deadline }}"
+  register: _egl_preflight
+
+- name: Record the customer-provided Runner as user_provided
+  ansible.builtin.include_tasks: record.yml
+  vars:
+    _egl_res: {type: runner, action: user_provided, state: verified}
+  when: _egl_runner_mode == 'external'
+
+- name: Report the Runner preflight
+  ansible.builtin.debug:
+    msg: >-
+      Runner preflight passed for project {{ _egl_project_id }}: {{ _egl_preflight.eligible_count }}
+      eligible online Runner(s) for {{ _egl_policy.tag_count }} required tag(s)
+      ({{ _egl_preflight.requests }} API request(s)).
+      {{ 'Omnia does not manage these Runners.' if _egl_runner_mode == 'external'
+         else 'The Omnia OIM Runner is ' ~ ('eligible.' if (_egl_oim_runner_id | default('') | int)
+              in _egl_preflight.eligible_ids else 'NOT among them.') }}

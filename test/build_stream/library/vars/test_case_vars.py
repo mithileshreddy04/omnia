@@ -21,6 +21,8 @@ Keys match test function names without the ``test_`` prefix.
 
 from typing import Dict
 
+from library.vars.runner_routing_cases import RUNNER_ROUTING_TEST_CASES
+
 TEST_CASES: Dict[str, Dict[str, str]] = {
     # =================================================================
     # Execute: GitLab server, runner and project
@@ -194,6 +196,26 @@ TEST_CASES: Dict[str, Dict[str, str]] = {
     },
 
     # =================================================================
+    # Cleanup: External GitLab (gitlab_mode: external)
+    # =================================================================
+    "external_cleanup_project_removed": {
+        "id": "BSM_FVT_CLEANUP_V031",
+        "title": "Verify the Omnia project is deleted from the external GitLab",
+    },
+    "external_cleanup_namespace_preserved": {
+        "id": "BSM_FVT_CLEANUP_V032",
+        "title": "Verify the external GitLab group/namespace is preserved",
+    },
+    "external_cleanup_ci_resources_removed": {
+        "id": "BSM_FVT_CLEANUP_V033",
+        "title": "Verify the omnia-ci token, trigger and CI/CD variables are removed",
+    },
+    "external_cleanup_local_state_removed": {
+        "id": "BSM_FVT_CLEANUP_V034",
+        "title": "Verify the external setup journal, lock and trigger token are removed",
+    },
+
+    # =================================================================
     # Cleanup: BuildStream service and data
     # =================================================================
     "buildstream_container_stopped": {
@@ -253,47 +275,47 @@ TEST_CASES: Dict[str, Dict[str, str]] = {
     # NFT: resilience and security
     # =================================================================
     "gitlab_cancel_then_create_new_job": {
-        "id": "BSM_NFT_RESILIENCE_001",
+        "id": "BSM_NFT_001",
         "title": "Cancel GitLab pipeline and create an independent BSM job",
     },
     "bsm_container_restart_recovery": {
-        "id": "BSM_NFT_RESILIENCE_002",
+        "id": "BSM_NFT_002",
         "title": "Verify BSM container and persisted job recover after restart",
     },
     "bsm_restart_during_active_stage": {
-        "id": "BSM_NFT_RESILIENCE_003",
+        "id": "BSM_NFT_003",
         "title": "Verify active BSM job survives API container restart",
     },
     "watcher_restart_during_queued_request": {
-        "id": "BSM_NFT_RESILIENCE_004",
+        "id": "BSM_NFT_004",
         "title": "Verify watcher restart preserves queued job isolation",
     },
     "protected_endpoints_reject_invalid_tokens": {
-        "id": "BSM_NFT_SECURITY_001",
+        "id": "BSM_NFT_005",
         "title": "Verify protected endpoints reject invalid bearer tokens",
     },
     "scope_authorization_enforced": {
-        "id": "BSM_NFT_SECURITY_002",
+        "id": "BSM_NFT_006",
         "title": "Verify read-only OAuth scope cannot mutate jobs",
     },
     "upload_path_and_filename_protection": {
-        "id": "BSM_NFT_SECURITY_003",
+        "id": "BSM_NFT_007",
         "title": "Verify upload whitelist blocks path traversal",
     },
     "oversized_upload_rejected_without_partial_state": {
-        "id": "BSM_NFT_SECURITY_004",
+        "id": "BSM_NFT_008",
         "title": "Verify oversized upload leaves no partial artifact",
     },
     "secret_redaction_in_logs_and_responses": {
-        "id": "BSM_NFT_SECURITY_005",
+        "id": "BSM_NFT_009",
         "title": "Verify authentication secrets are absent from logs",
     },
     "postgres_quadlet_permissions": {
-        "id": "BSM_NFT_SECURITY_006",
+        "id": "BSM_NFT_010",
         "title": "Verify omnia_postgres quadlet is 0600 root:root",
     },
     "build_stream_quadlet_permissions": {
-        "id": "BSM_NFT_SECURITY_007",
+        "id": "BSM_NFT_011",
         "title": "Verify omnia_build_stream quadlet is 0600 root:root",
     },
 
@@ -389,6 +411,30 @@ TEST_CASES: Dict[str, Dict[str, str]] = {
         "title": "Verify BuildStream runtime directories exist (ssl, build_stream_root, "
                  "playbook_queue, postgres)",
     },
+    "api_runs_non_root": {
+        "id": "BSM_FVT_PREPARE_V012",
+        "title": "Verify the BuildStream API container runs as a non-root user",
+    },
+    "no_host_networking": {
+        "id": "BSM_FVT_PREPARE_V013",
+        "title": "Verify no container uses host networking and only the API port is published",
+    },
+    "images_pinned_by_digest": {
+        "id": "BSM_FVT_PREPARE_V014",
+        "title": "Verify the BuildStream and Postgres images are pinned by digest",
+    },
+    "database_by_container_name": {
+        "id": "BSM_FVT_PREPARE_V015",
+        "title": "Verify the API reaches Postgres by container name",
+    },
+    "api_least_privilege": {
+        "id": "BSM_FVT_PREPARE_V016",
+        "title": "Verify the non-root API user has only the access it needs",
+    },
+    "shared_path_permissions": {
+        "id": "BSM_FVT_PREPARE_V017",
+        "title": "Verify host permissions of the paths shared with the API container",
+    },
 
     # =========================================================================
     # Execute (build_stream.yml --tags execute)
@@ -396,6 +442,11 @@ TEST_CASES: Dict[str, Dict[str, str]] = {
     "deploy_execute": {
         "id": "BSM_FVT_EXECUTE_E001",
         "title": "Deploy build_stream.yml --tags execute",
+    },
+    # --- Execute: GitLab mode (hosted / external) ---
+    "gitlab_mode_detected": {
+        "id": "BSM_FVT_EXECUTE_V104",
+        "title": "Verify gitlab_mode and its inputs in the build_stream input file",
     },
     # --- Execute: build/deploy (automatic + manual), cadence, image cleanup ---
     "build_trigger_pipeline": {
@@ -777,4 +828,136 @@ TEST_CASES: Dict[str, Dict[str, str]] = {
         "title": "TC-FVT-017: Log query above log_query_rate_limit returns 429 with Retry-After",
     },
 
+    # --- Execute: external (customer-managed) GitLab ---
+    "external_credentials": {
+        "id": "BSM_FVT_EXECUTE_V105",
+        "title": "Verify external GitLab credentials in the credential store",
+    },
+    "external_ca_bundle": {
+        "id": "BSM_FVT_EXECUTE_V106",
+        "title": "Verify the external GitLab CA bundle",
+    },
+    "external_gitlab_api": {
+        "id": "BSM_FVT_EXECUTE_V107",
+        "title": "Verify external GitLab version, token and group role over verified TLS",
+    },
+    "external_project": {
+        "id": "BSM_FVT_EXECUTE_V108",
+        "title": "Verify the Omnia project in the external GitLab namespace",
+    },
+    "external_runner": {
+        "id": "BSM_FVT_EXECUTE_V109",
+        "title": "Verify an operator-provided runner is online for the project",
+    },
+    "external_ci_token": {
+        "id": "BSM_FVT_EXECUTE_V110",
+        "title": "Verify the omnia-ci project access token",
+    },
+    "external_trigger_variables": {
+        "id": "BSM_FVT_EXECUTE_V111",
+        "title": "Verify the pipeline trigger and CI/CD variables",
+    },
+    "external_journal": {
+        "id": "BSM_FVT_EXECUTE_V112",
+        "title": "Verify the external GitLab setup journal",
+    },
+    "gitlab_runner_network": {
+        "id": "BSM_FVT_EXECUTE_V119",
+        "title": "Verify GitLab runner network isolation",
+    },
+    "gitlab_runner_images": {
+        "id": "BSM_FVT_EXECUTE_V120",
+        "title": "Verify GitLab runner images are digest pinned",
+    },
+    "gitlab_runner_security": {
+        "id": "BSM_FVT_EXECUTE_V121",
+        "title": "Verify GitLab runner startup security controls",
+    },
+    "gitlab_runner_job_network": {
+        "id": "BSM_FVT_EXECUTE_V122",
+        "title": "Verify executor build and helper containers use the dedicated network",
+    },
+
+    # --- Execute: configurable redaction policy (ER-BSM-003 FR-3.3, AC-010) ---
+    "redaction_policy_baseline_shipped": {
+        "id": "BSM_FVT_EXECUTE_V113",
+        "title": "Redaction baseline policy is deployed and loads with its documented rules",
+    },
+    "redaction_policy_services_start": {
+        "id": "BSM_FVT_EXECUTE_V114",
+        "title": "API and playbook watcher run with no redaction policy failure",
+    },
+    "redaction_policy_live_policy": {
+        "id": "BSM_FVT_EXECUTE_V115",
+        "title": "Installed config builds a policy that redacts baseline data and additions",
+    },
+    "redaction_policy_invalid_additions": {
+        "id": "BSM_FVT_EXECUTE_V116",
+        "title": "Invalid operator redaction additions are skipped and reported by id only",
+    },
+    "redaction_policy_fail_closed": {
+        "id": "BSM_FVT_EXECUTE_V117",
+        "title": "A broken baseline stops the load; unsafe patterns are refused with a reason",
+    },
+    "redaction_policy_audit_logs": {
+        "id": "BSM_FVT_EXECUTE_V118",
+        "title": "Job and event audit logs are redacted with the shared policy",
+    },
+    "deploy_full_playbook": {
+        "id": "BSM_FVT_FULL_PLAYBOOK_E001",
+        "title": "Deploy build_stream (complete playbook, no tags)",
+    },
+
+    # --- Execute: BuildStream validate stage GitLab setup (ER-MAIN-003 FR-10.2, AC-023) ---
+    "gitlab_runner_validate_setup": {
+        "id": "BSM_FVT_EXECUTE_V127",
+        "title": "Verify GitLab runner connectivity and CA trust for validate stage",
+    },
+    "gitlab_runner_token_redaction": {
+        "id": "BSM_NFT_014",
+        "title": "Verify zero GitLab credentials or CA material in logs, report or console",
+    },
+
+    # --- Execute: BuildStream GitLab parity and resilience (ER-MAIN-003 FR-10.2, AC-023) ---
+    "gitlab_hosted_external_parity": {
+        "id": "BSM_FVT_EXECUTE_V128",
+        "title": "Verify hosted and external GitLab validate stage parity",
+    },
+    "gitlab_token_expiry_resilience": {
+        "id": "BSM_FVT_EXECUTE_V129",
+        "title": "Verify validate stage result resilience on external GitLab token expiry",
+    },
+    "nft_oci_redaction": {
+        "id": "BSM_NFT_012",
+        "title": "NFT-009: No regctl command line in the build logs carries an unredacted "
+                 "credential",
+    },
+    "nft_oci_action_lines": {
+        "id": "BSM_NFT_013",
+        "title": "NFT-009: Each OCI push or package line names its tags and digest",
+    },
+    # --- Execute: OCI image name (ER-BSM-004, suite oci_metadata) ---
+    "oci_registered_names": {
+        "id": "BSM_FVT_EXECUTE_V123",
+        "title": "TC-FVT-005: Each image stores the OCI name its build_status.yml names, "
+                 "next to the S3 name",
+    },
+    "oci_api_names": {
+        "id": "BSM_FVT_EXECUTE_V124",
+        "title": "TC-FVT-005: GET /api/v1/images returns image_name and oci_image_name "
+                 "matching the table",
+    },
+    "oci_reader_contract": {
+        "id": "BSM_FVT_EXECUTE_V125",
+        "title": "TC-FVT-005: The reader selects the local reference, rejects missing, "
+                 "invalid and non-success files, and drops over-length names",
+    },
+    "oci_migration_round_trip": {
+        "id": "BSM_FVT_EXECUTE_V126",
+        "title": "TC-FVT-006: Migration 012 adds a nullable oci_image_name, keeps rows, "
+                 "and downgrades cleanly",
+    },
 }
+
+# ER-BSM-005 Runner routing and OIM Runner cases (kept in their own registry module).
+TEST_CASES.update(RUNNER_ROUTING_TEST_CASES)

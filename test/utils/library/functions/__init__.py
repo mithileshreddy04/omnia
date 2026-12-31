@@ -47,6 +47,8 @@ from .utils_func import (
     validate_metadata_file,
     validate_tar_contents,
     validate_bundle_log_files,
+    validate_bundle_worker_pod_logs,
+    validate_bundle_local_storage_status_files,
     get_hostname,
     check_admin_ip_assigned,
     validate_install_os_config,
@@ -59,6 +61,7 @@ from .utils_func import (
 )
 
 from .host_func import (
+    resolve_target_source_root,
     sync_project_to_remote,
     sync_utils_input,
     sync_install_os_credentials,
@@ -173,6 +176,7 @@ def run_playbook(playbook=None, tag=None, **kwargs):
 
 
 __all__ = [
+    "resolve_target_source_root",
     # omnia_auto exports
     "TestLogger",
     "Colors",

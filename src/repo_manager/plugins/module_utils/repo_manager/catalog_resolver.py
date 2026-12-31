@@ -174,7 +174,7 @@ def load_catalog(catalog_file, logger):
                 "packagetype": pkg_val.get("PackageType") or pkg_val.get("packageType") or pkg_val.get("packagetype", "")
             }
             # Preserve optional scalar fields
-            for opt_field in ("tag", "version", "registry", "path", "url"):
+            for opt_field in ("tag", "digest", "version", "registry", "path", "url"):
                 possible_keys = [opt_field.capitalize(), opt_field]
                 if opt_field == "url":
                     possible_keys = ["URL", "Url", "url", "URI", "Uri", "uri"]
@@ -277,7 +277,8 @@ def load_multiple_catalogs(catalog_path, logger):
 # Composite Key Hashing
 # ---------------------------------------------------------------------------
 
-def compute_composite_key_hash(package_name, package_type, version, arch):
+def compute_composite_key_hash(package_name, package_type, version, arch,
+                               digest=""):
     """Compute a hash of the composite key for a package.
 
     Args:
@@ -285,11 +286,16 @@ def compute_composite_key_hash(package_name, package_type, version, arch):
         package_type (str): Package type (rpm, image, etc.).
         version (str): Package version (empty string if none).
         arch (str): Architecture.
+        digest (str): Image digest, given only for a second pinned digest of
+            the same image tag so that both digests are mirrored. Omitted
+            otherwise, which keeps every existing key unchanged.
 
     Returns:
         str: Hex digest of the SHA-256 hash.
     """
     composite = f"{package_name}|{package_type}|{version}|{arch}"
+    if digest:
+        composite += f"|{digest}"
     return hashlib.sha256(composite.encode('utf-8')).hexdigest()
 
 
@@ -495,6 +501,7 @@ def build_global_package_index(catalogs, logger, catalog_context=None):
                     "package_name": str,
                     "type": str,
                     "version": str,
+                    "digest": str (pinned image digest, empty if none),
                     "arch": str,
                     "hash": str,
                     "catalog_name": str (first catalog),
@@ -589,6 +596,28 @@ def build_global_package_index(catalogs, logger, catalog_context=None):
 
                     composite_hash = compute_composite_key_hash(
                         pkg_name, pkg_type, pkg_version, arch)
+                    pkg_digest = pkg.get("digest", "")
+                    first = global_index[arch].get(composite_hash)
+                    if first is not None and first.get("digest", "") != pkg_digest:
+                        if not first.get("digest", "") or not pkg_digest:
+                            raise CatalogResolutionError(
+                                f"Image '{pkg_name}:{pkg_version}' is pinned to a "
+                                f"digest in one of catalogs "
+                                f"'{first['catalog_name']}' and '{catalog_id}' "
+                                f"but not in the other"
+                            )
+                        # Pinned images are synced by digest, so both digests
+                        # are mirrored. The tag in Pulp points to the last one
+                        # synced; pull by digest to get a specific one.
+                        logger.warning(
+                            "Image '%s:%s' is pinned to different digests in "
+                            "catalogs '%s' and '%s'; both are mirrored and are "
+                            "pullable by digest",
+                            pkg_name, pkg_version, first["catalog_name"],
+                            catalog_id,
+                        )
+                        composite_hash = compute_composite_key_hash(
+                            pkg_name, pkg_type, pkg_version, arch, pkg_digest)
 
                     dedup_stats["total"] += 1
 
@@ -608,6 +637,7 @@ def build_global_package_index(catalogs, logger, catalog_context=None):
                             "package_name": pkg_name,
                             "type": pkg_type,
                             "version": pkg_version,
+                            "digest": pkg.get("digest", ""),
                             "arch": arch,
                             "hash": composite_hash,
                             "catalog_name": catalog_id,

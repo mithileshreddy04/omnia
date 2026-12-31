@@ -58,6 +58,7 @@ from omnia_auto import (  # noqa: E402 - configure omnia_auto before consumers
     get_last_detail_fields,
     encrypt_test_credentials,
     build_report_name,
+    report_module_name,
     log,
     add_session_result,
     print_summary_table,
@@ -95,7 +96,8 @@ _FVT_SCENARIO_ORDER = {
 
 _FVT_SUITE_ORDER = {
     "precheck": {"": 0, "connectivity": 1},
-    "validate": {"": 0, "status": 1},
+    "validate": {"": 0, "status": 1, "contract": 2, "contract_cleanup": 3,
+                 "contract_orchestrator": 4},
     "prepare": {"": 0, "container": 1, "s3": 2},
     "build": {
         "": 0,
@@ -129,6 +131,8 @@ _TC_ID_MAP.update(
         "test_s3_naming_image_thrillhouse_x86_64": TEST_CASES[
             "s3_naming_th_x86_64"
         ]["id"],
+        "test_target_config_validates_on_oim": TEST_CASES["oci_target_config"]["id"],
+        "test_external_registry_variant": TEST_CASES["oci_registry_variants"]["id"],
     }
 )
 
@@ -152,7 +156,7 @@ def _registered_test_case_id(item):
         deploy_key = f"deploy_{deploy_tag}" if deploy_tag else "deploy_full"
         return TEST_CASES.get(deploy_key, {}).get("id", "")
 
-    return _TC_ID_MAP.get(item.name, "")
+    return _TC_ID_MAP.get(item.name) or _TC_ID_MAP.get(getattr(item, "originalname", ""), "")
 
 
 # =============================================================================
@@ -191,6 +195,13 @@ def pytest_configure(config):
         "nft": "Non-functional tests (performance, idempotency)",
         "destructive": "Opt-in tests that remove deployed state",
         "security": "Security verification (permissions, credentials)",
+        "live_file": ("Needs the real repo_status.yml of a repo_manager run; skipped when "
+                      "absent unless REQUIRE_LIVE_REPO_STATUS=1"),
+        "phase1": ("External contract: run repo_manager on an external OIM, fetch its "
+                   "contract, build images on this OIM"),
+        "phase2": ("Phase 2 cleanup: clean external OIM and local staging"),
+        "phase3": ("Phase 3: run repo_manager + image_build_manager on external OIM, "
+                   "fetch both contracts for orchestrator"),
     }
         
     for name, desc in markers.items():
@@ -231,6 +242,16 @@ _CATALOG_REUSE_DIR = os.path.realpath(
     os.path.join(_TEST_DIR, "fvt", "build", "catalog_reuse")
 )
 
+# Contract suites (validate/contract*) own their lifecycle and must be selected
+# explicitly with ``--suite contract`` (or contract_cleanup, contract_orchestrator).
+# A bare ``validate exec`` must not collect them: on a local OIM the contract tests
+# find the local repo_status.yml and fail _assert_external because the repos do not
+# point to an external host.
+_CONTRACT_SUITE_DIRS = tuple(
+    os.path.realpath(os.path.join(_TEST_DIR, "fvt", "validate", name))
+    for name in ("contract", "contract_cleanup", "contract_orchestrator")
+)
+
 
 def _is_within(path, root):
     """Return whether *path* equals or is below *root*."""
@@ -240,12 +261,12 @@ def _is_within(path, root):
         return False
 
 
-def _catalog_reuse_explicitly_selected(config):
-    """Return whether pytest was pointed at the catalog_reuse suite itself.
+def _suite_explicitly_selected(config, suite_dirs):
+    """Return whether pytest was pointed at any of *suite_dirs*.
 
-    The runner passes fvt/build/catalog_reuse only for
-    ``build <command> --suite catalog_reuse``. The default lifecycle passes
-    fvt/build, which must not pull in the self-owned E2E suite.
+    The runner passes e.g. fvt/validate/contract only for
+    ``validate <command> --suite contract``. The default lifecycle passes
+    fvt/validate, which must not pull in the self-owned suites.
     """
     invocation_params = getattr(config, "invocation_params", None)
     invocation_dir = str(getattr(invocation_params, "dir", "") or os.getcwd())
@@ -253,9 +274,25 @@ def _catalog_reuse_explicitly_selected(config):
         target = os.path.realpath(
             os.path.join(invocation_dir, str(arg).split("::", 1)[0])
         )
-        if _is_within(target, _CATALOG_REUSE_DIR):
-            return True
+        for suite_dir in suite_dirs:
+            if _is_within(target, suite_dir):
+                return True
     return False
+
+
+def _catalog_reuse_explicitly_selected(config):
+    """Return whether pytest was pointed at the catalog_reuse suite itself.
+
+    The runner passes fvt/build/catalog_reuse only for
+    ``build <command> --suite catalog_reuse``. The default lifecycle passes
+    fvt/build, which must not pull in the self-owned E2E suite.
+    """
+    return _suite_explicitly_selected(config, (_CATALOG_REUSE_DIR,))
+
+
+def _contract_explicitly_selected(config):
+    """Return whether pytest was pointed at a contract suite (contract, contract_cleanup, ...)."""
+    return _suite_explicitly_selected(config, _CONTRACT_SUITE_DIRS)
 
 
 def _in_catalog_reuse_suite(item):
@@ -264,6 +301,15 @@ def _in_catalog_reuse_suite(item):
     if item_path is None:
         item_path = os.path.join(_TEST_DIR, item.nodeid.split("::", 1)[0])
     return _is_within(os.path.realpath(str(item_path)), _CATALOG_REUSE_DIR)
+
+
+def _in_contract_suite(item):
+    """Return whether a collected item belongs to a contract suite."""
+    item_path = getattr(item, "path", None)
+    if item_path is None:
+        item_path = os.path.join(_TEST_DIR, item.nodeid.split("::", 1)[0])
+    real = os.path.realpath(str(item_path))
+    return any(_is_within(real, d) for d in _CONTRACT_SUITE_DIRS)
 
 
 def pytest_collection_modifyitems(session, config, items):
@@ -316,6 +362,9 @@ def pytest_collection_modifyitems(session, config, items):
     # The catalog_reuse E2E suite owns its own build lifecycle and runs only
     # when selected explicitly with --suite catalog_reuse.
     catalog_reuse_opt_in = _catalog_reuse_explicitly_selected(config)
+    # Contract suites own their lifecycle (suite_exec_owners) and need an
+    # external OIM; a bare ``validate exec`` must not collect them.
+    contract_opt_in = _contract_explicitly_selected(config)
     for item in items:
         node_parts = item.nodeid.replace("\\", "/").split("/")
         if (
@@ -338,6 +387,16 @@ def pytest_collection_modifyitems(session, config, items):
                         "catalog_reuse E2E suite is opt-in; run "
                         "'fvt_image_build_manager build test "
                         "--suite catalog_reuse'"
+                    )
+                )
+            )
+        if not contract_opt_in and _in_contract_suite(item):
+            item.add_marker(
+                pytest.mark.skip(
+                    reason=(
+                        "Contract suite is opt-in; run "
+                        "'fvt_image_build_manager validate exec "
+                        "--suite contract'"
                     )
                 )
             )
@@ -486,6 +545,7 @@ def pytest_sessionstart(session):
                 module_name = part
                 break
 
+    module_name = report_module_name("image_build_manager", module_name)
     configured_id = str(config.get("run_id") or "").strip()
     run_id = configured_id or datetime.now().strftime("%Y%m%d_%H%M%S")
     os.environ["RUN_ID"] = run_id
@@ -527,8 +587,27 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         except (OSError, IOError) as exc:
             log(f"Report save failed: {exc}", "WARN")
 
+    # Surface live-file test skips so a green run can't hide them
+    _report_live_file_skips(terminalreporter)
+
     # Print summary table (from omnia_auto)
     print_summary_table()
+
+
+def _report_live_file_skips(terminalreporter):
+    """Warn when contract tests skipped for lack of the live repo_status.yml."""
+    skipped = [rep.nodeid.rsplit("::", 1)[-1] for rep in terminalreporter.stats.get("skipped", [])
+               if "contract" in rep.nodeid and "repo_status" in str(getattr(rep, "longrepr", ""))]
+    if not skipped:
+        return
+    terminalreporter.section("live-file contract tests")
+    terminalreporter.write_line(
+        f"WARNING: {len(skipped)} live-file test(s) were SKIPPED (repo_status.yml not found).")
+    terminalreporter.write_line(
+        "A green report with skips does NOT confirm the external-source contract was "
+        "validated against a real output file. Set REQUIRE_LIVE_REPO_STATUS=1 to fail instead.")
+    for name in skipped:
+        terminalreporter.write_line(f"  - {name}")
 
 
 @pytest.hookimpl(tryfirst=True, hookwrapper=True)

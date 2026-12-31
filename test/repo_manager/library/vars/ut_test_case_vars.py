@@ -148,6 +148,7 @@ UT_TEST_CASE_IDS = {
             66: "test_playbook_wrapper_uses_supported_verbosity_keyword",
             67: "test_pytest_entrypoint_can_import_shared_ut_loader",
             68: "test_pytest_reporting_hooks_are_defined_once",
+            339: "test_repo_sync_is_explicit_only",
             69: "test_runner_entrypoint_dependencies_are_importable",
             70: "test_selected_suite_is_forwarded_to_execution",
             71: "test_shell_entrypoint_prefers_the_local_virtual_environment",
@@ -297,7 +298,6 @@ UT_TEST_CASE_IDS = {
             153: "test_direct_manifest_requires_target_architecture",
             154: "test_wrong_container_architecture_is_incomplete",
             155: "test_multiarch_index_supports_arm64_context",
-            156: "test_digest_image_is_synced_and_architecture_verified",
             157: "test_ready_public_image_skips_upstream_tag_validation",
             158: "test_ready_configured_image_reconciles_without_tag_validation",
             159: "test_incomplete_public_image_validates_and_synchronizes",
@@ -399,6 +399,7 @@ UT_TEST_CASE_IDS = {
             210: "test_synchronous_update_response_remains_supported",
             211: "test_failed_async_update_is_reported",
             212: "test_invalid_async_task_href_is_rejected",
+            584: "test_authenticated_remote_accepts_pinned_digest_include",
         },
     ),
     **_class_cases(
@@ -541,6 +542,12 @@ UT_TEST_CASE_IDS = {
     f"{_REDACTION}::test_csv_read_failures_do_not_echo_exception_text": "RM_UT_276",
     f"{_REDACTION}::test_input_data_unexpected_error_logs_type_only": "RM_UT_277",
     f"{_REDACTION}::test_vault_write_yaml_error_includes_line_column": "RM_UT_288",
+    f"{_REDACTION}::test_vault_view_requires_no_log": "RM_UT_420",
+    f"{_REDACTION}::test_vault_view_returns_data_when_no_log_set": "RM_UT_421",
+    f"{_REDACTION}::test_createlogger_rejects_unsafe_names": "RM_UT_422",
+    f"{_REDACTION}::test_createlogger_rejects_symlink_escape": "RM_UT_425",
+    f"{_REDACTION}::test_createlogger_uses_log_dir_for_valid_name": "RM_UT_426",
+    f"{_REDACTION}::test_is_valid_project_name": "RM_UT_427",
     f"{_REDACTION}::"
     "test_write_status_to_file_keeps_running_when_mirror_index_update_fails": "RM_UT_278",
     "test_vault_in_memory_read.py::"
@@ -708,6 +715,401 @@ UT_TEST_CASE_IDS = {
             331: "test_short_numeric_values_are_dropped",
             332: "test_counters_survive_after_the_filter",
             333: "test_secrets_are_still_masked",
+        },
+    ),
+    # ── Pulp Quadlet least privilege ──────────────────────────────────────
+    "test_pulp_quadlet_contract.py::test_pulp_quadlet_is_not_privileged": "RM_UT_334",
+    (
+        "test_pulp_quadlet_contract.py"
+        "::test_pulp_quadlet_keeps_selinux_confinement"
+    ): "RM_UT_335",
+    (
+        "test_pulp_quadlet_contract.py"
+        "::test_selinux_storage_check_runs_before_pulp_changes"
+    ): "RM_UT_336",
+    (
+        "test_pulp_quadlet_contract.py"
+        "::test_network_filesystems_map_to_selinux_booleans"
+    ): "RM_UT_337",
+    (
+        "test_pulp_quadlet_contract.py"
+        "::test_selinux_relabel_paths_follow_detected_filesystems"
+    ): "RM_UT_338",
+    (
+        "test_pulp_quadlet_contract.py"
+        "::test_pulp_volumes_apply_relabel_per_storage_path"
+    ): "RM_UT_361",
+    (
+        "test_pulp_quadlet_contract.py"
+        "::test_pulp_volumes_do_not_use_global_selinux_option"
+    ): "RM_UT_340",
+    (
+        "test_pulp_quadlet_contract.py"
+        "::test_pulp_quadlet_drops_capabilities_to_documented_minimum"
+    ): "RM_UT_417",
+    (
+        "test_pulp_quadlet_contract.py"
+        "::test_pulp_quadlet_blocks_privilege_escalation"
+    ): "RM_UT_418",
+    (
+        "test_pulp_quadlet_contract.py"
+        "::test_pulp_image_is_pinned_by_digest"
+    ): "RM_UT_419",
+    # ── wget end-of-options hardening (CWE-88) ────────────────────────────
+    **_class_cases(
+        "test_wget_argument_contract.py",
+        "WgetArgumentContractTests",
+        {
+            341: "test_every_wget_argv_ends_options_before_url",
+            342: "test_artifact_url_rejects_option_like_values",
+            343: "test_direct_rpm_wget_calls_end_options_before_url",
+            344: "test_tarball_spider_keeps_user_agent_before_end_of_options",
+            345: "test_iso_spider_ends_options_before_url",
+        },
+    ),
+    # ── Pulp href validation ────────────────────────────────────────────────
+    **_class_cases(
+        "test_pulp_href_validation.py",
+        "ValidatePulpHrefTests",
+        {
+            362: "test_valid_href_is_returned_unchanged",
+            363: "test_none_returns_none",
+            364: "test_malformed_or_unsafe_href_is_rejected",
+        },
+    ),
+    # ── Catalog image digest pinning ──────────────────────────────────────
+    **_class_cases(
+        "test_catalog_digest_pinning.py",
+        "DigestSchemaTests",
+        {
+            365: "test_shipped_catalogs_pin_every_image_consistently",
+            366: "test_schema_accepts_pinned_and_unpinned_images",
+            367: "test_schema_rejects_malformed_digest",
+            368: "test_schema_rejects_digest_on_non_image",
+        },
+    ),
+    **_class_cases(
+        "test_catalog_digest_pinning.py",
+        "DigestValidatorTests",
+        {
+            369: "test_missing_digest_is_only_a_warning",
+            370: "test_malformed_digest_is_an_error",
+        },
+    ),
+    **_class_cases(
+        "test_catalog_digest_pinning.py",
+        "DigestMergeTests",
+        {
+            371: "test_tag_change_without_digest_drops_stale_digest",
+            372: "test_same_tag_keeps_digest",
+            373: "test_incoming_digest_wins",
+        },
+    ),
+    **_class_cases(
+        "test_catalog_digest_pinning.py",
+        "DigestParserTests",
+        {
+            374: "test_digest_override_is_parsed",
+            375: "test_line_without_digest_is_unchanged",
+        },
+    ),
+    **_class_cases(
+        "test_catalog_digest_pinning.py",
+        "ResolverDigestBoundaryTests",
+        {
+            376: "test_resolver_forwards_digest_to_pulp_tasks",
+            377: "test_global_index_records_image_digest",
+            378: "test_two_digests_for_one_tag_are_both_mirrored",
+            379: "test_image_dedup_keeps_tag_and_digest_identity",
+            583: "test_pinned_and_unpinned_entries_for_one_tag_are_rejected",
+        },
+    ),
+    **_class_cases(
+        "test_mirror_state.py",
+        "ImageDigestMirrorTests",
+        {
+            380: "test_repinned_image_digest_is_re_mirrored",
+            381: "test_unchanged_image_digest_is_skipped",
+            382: "test_status_update_keeps_recorded_digest",
+            383: "test_digest_field_is_ignored_for_non_images",
+        },
+    ),
+    **_class_cases(
+        "test_container_reconciliation.py",
+        "ContainerReconciliationTests",
+        {
+            384: "test_pinned_public_image_ready_check_requires_tag_and_digest",
+            385: "test_pinned_public_image_syncs_by_digest",
+            386: "test_pinned_configured_image_syncs_by_digest",
+            387: "test_sync_rolls_back_digest_without_target_architecture",
+            388: "test_sync_tags_pinned_digest_before_distribution",
+            389: "test_sync_reports_mismatch_when_rollback_fails",
+            390: "test_sync_unknown_digest_state_changes_nothing",
+            391: "test_rollback_keeps_earlier_tags_of_existing_image",
+            392: "test_rollback_removes_new_failed_tag_from_remote",
+            393: "test_rollback_never_leaves_remote_without_tags",
+            394: "test_rollback_deletes_new_image_entirely",
+            395: "test_rollback_requires_known_previous_version",
+            396: "test_rollback_stops_when_restore_is_not_confirmed",
+            397: "test_public_digest_mismatch_is_recorded_as_failed",
+            398: "test_configured_digest_mismatch_is_recorded_as_failed",
+            399: "test_malformed_digest_is_rejected_before_pulp_work",
+            400: "test_rollback_moves_serving_distribution_off_failed_version",
+            401: "test_rollback_with_unknown_distribution_changes_nothing",
+            402: "test_rollback_without_new_version_removes_failed_tag",
+            403: "test_digest_mismatch_task_is_shown_as_failed",
+            404: "test_tag_pointing_to_other_manifest_fails_pinned_digest",
+            405: "test_tag_pointing_to_pinned_manifest_passes_with_architecture",
+            406: "test_unreadable_tagged_manifest_is_unknown",
+            407: "test_pinned_tag_without_manifest_reference_is_unknown",
+            408: "test_moved_tag_is_not_reported_ready",
+            409: "test_moved_upstream_tag_does_not_block_pinned_digest",
+            410: "test_rollback_reports_failure_when_remote_update_fails",
+            411: "test_rollback_removes_failed_tag_even_with_earlier_copy",
+            412: "test_malformed_digest_status_carries_error_message",
+            413: "test_missing_tag_status_carries_error_message",
+            414: "test_rollback_without_new_version_keeps_only_tag",
+            415: "test_rollback_without_new_version_reports_update_failure",
+            416: "test_rollback_without_new_version_with_absent_tag_is_clean",
+            572: "test_pinned_remote_replaces_tag_with_digest",
+            573: "test_pinned_remote_with_digest_present_is_not_updated",
+            574: "test_configured_remote_replaces_pinned_tag_with_digest",
+            575: "test_remote_includes_accept_tag_or_digest_only",
+            576: "test_failed_local_tag_blocks_distribution",
+            577: "test_pinned_sync_failure_names_digest_and_registry",
+            578: "test_unpinned_sync_verifies_tag_without_tagging",
+            579: "test_unpinned_public_image_syncs_by_tag",
+            580: "test_unpinned_configured_image_syncs_by_tag",
+            581: "test_unpinned_include_keeps_existing_remote_includes",
+            582: "test_failed_sync_command_hints_missing_pinned_digest",
+            585: "test_empty_pinned_sync_names_pulp_container_minimum",
+        },
+    ),
+    # ── Flexible Group Catalog Fixtures ─────────────────────────────────────
+    **_class_cases(
+        "test_flexible_group_catalog_fixtures.py",
+        "FlexibleGroupCatalogFixturesTests",
+        {
+            350: "test_baseos_group_missing",
+            351: "test_count_boundary_exceeded_rejected",
+            352: "test_manual_valid_catalog_passes",
+            353: "test_missing_fg_prefix_rejected",
+            354: "test_missing_suffix_rejected",
+            355: "test_referential_integrity_broken_group",
+            356: "test_referential_integrity_broken_package",
+            357: "test_reviewed_generated_catalog_passes",
+            358: "test_unreviewed_generated_catalog_rejected",
+            359: "test_unsupported_architecture_rejected",
+            360: "test_warning_os_version_produces_warning_not_error",
+        },
+    ),
+    # ── Catalog manager logging hardening ───────────────────────────────────
+    **_class_cases(
+        "test_catalog_manager_logging.py",
+        "SetupLoggingHardeningTests",
+        {
+            428: "test_log_file_is_not_world_readable",
+            429: "test_normal_debug_messages_are_kept",
+            430: "test_url_credentials_are_redacted",
+        },
+    ),
+    # ── Container reconciliation: digest-only image ─────────────────────────
+    **_class_cases(
+        "test_container_reconciliation.py",
+        "ContainerReconciliationTests",
+        {431: "test_digest_only_image_is_rejected_before_pulp_mutation"},
+    ),
+    # ── Docker Hub login retry ──────────────────────────────────────────────
+    **_class_cases(
+        "test_docker_hub_login_retry.py",
+        "DockerHubLoginRetryTests",
+        {
+            432: "test_anonymous_access_does_not_contact_docker_hub",
+            433: "test_invalid_credentials_are_not_retried",
+            434: "test_persistent_failure_stops_after_configured_attempts",
+            435: "test_rate_limit_and_server_error_are_retried",
+            436: "test_success_logs_in_once_without_sleep",
+            437: "test_timeout_is_retried_then_succeeds",
+            438: "test_persistent_rate_limit_and_server_error_keep_their_messages",
+            439: "test_tls_and_url_errors_are_not_retried",
+            440: "test_jitter_is_added_to_every_delay",
+            441: "test_retry_after_longer_than_the_delay_is_honored_up_to_the_cap",
+            442: "test_unusable_retry_after_falls_back_to_the_delay",
+        },
+    ),
+    # ── HTML report escaping ────────────────────────────────────────────────
+    **_class_cases(
+        "test_catalog_html_report_escaping.py",
+        "HtmlReportEscapingTests",
+        {
+            423: "test_script_payload_is_escaped",
+            424: "test_template_markup_is_still_rendered",
+        },
+    ),
+    # ── OS type/version validation (CG-74/CG-75) ───────────────────────────
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "ValidateOsTypeTests",
+        {
+            500: "test_valid_rhel",
+            501: "test_valid_ubuntu",
+            502: "test_valid_with_digits",
+            503: "test_rejects_dot_dot",
+            504: "test_rejects_path_separator",
+            505: "test_rejects_glob_star",
+            506: "test_rejects_glob_question",
+            507: "test_rejects_whitespace",
+            508: "test_rejects_leading_dash",
+            509: "test_rejects_uppercase",
+            510: "test_rejects_empty",
+            511: "test_rejects_none",
+            512: "test_rejects_leading_digit",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "ValidateOsVersionTests",
+        {
+            513: "test_valid_major_minor",
+            514: "test_valid_major_only",
+            515: "test_valid_three_part",
+            516: "test_rejects_dot_dot",
+            517: "test_rejects_path_separator",
+            518: "test_rejects_glob_star",
+            519: "test_rejects_whitespace",
+            520: "test_rejects_leading_dash",
+            521: "test_rejects_alpha",
+            522: "test_rejects_empty",
+            523: "test_rejects_none",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "RpmRepositoryContextTests",
+        {
+            524: "test_valid_rhel_10_0",
+            525: "test_valid_aarch64",
+            526: "test_dot_dot_os_type_does_not_match",
+            527: "test_slash_in_os_type_does_not_match",
+            528: "test_glob_star_in_os_type_does_not_match",
+            529: "test_uppercase_in_os_type_does_not_match",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "RemoveFromStatusFilesValidationTests",
+        {
+            530: "test_valid_os_values_work",
+            531: "test_dot_dot_os_type_raises",
+            532: "test_slash_os_type_raises",
+            533: "test_glob_os_version_raises",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "MarkSoftwarePartialValidationTests",
+        {
+            534: "test_valid_os_values_with_tuple_key",
+            535: "test_dot_dot_in_tuple_key_skipped",
+            536: "test_slash_in_version_tuple_key_skipped",
+            537: "test_fallback_path_with_bad_os_type_raises",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "FileExistsInStatusValidationTests",
+        {
+            538: "test_valid_os_values_work",
+            539: "test_dot_dot_os_type_raises",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "FindRpmFileArtifactsValidationTests",
+        {
+            540: "test_valid_repo_name_works",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "DnfDownloadCommandValidationTests",
+        {
+            541: "test_valid_rhel_10_0_unchanged",
+            542: "test_dot_dot_os_type_raises",
+            543: "test_slash_os_type_raises",
+            544: "test_glob_os_version_raises",
+            545: "test_whitespace_os_type_raises",
+            546: "test_leading_dash_os_version_raises",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "DnfInfoCommandValidationTests",
+        {
+            547: "test_valid_rhel_10_0_unchanged",
+            548: "test_dot_dot_os_type_raises",
+            549: "test_glob_os_version_raises",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "TransformYmlArgvTests",
+        {
+            550: "test_transform_task_uses_argv",
+            551: "test_force_toggle_in_argv_expression",
+            555: "test_argv_renders_paths_with_spaces_force_true",
+            556: "test_argv_renders_paths_with_spaces_force_false",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "MarkSoftwarePartialDiskContextTests",
+        {
+            557: "test_skips_invalid_disk_context",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "RpmRepoContextDigitTests",
+        {
+            558: "test_rpm_repository_context_accepts_digits_in_os_type",
+            559: "test_parse_pulp_file_repo_context_accepts_digits_in_os_type",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "PackageManagerCachePathValidationTests",
+        {
+            560: "test_cache_path_rejects_traversal_os_type",
+            561: "test_cache_path_rejects_glob_os_version",
+            562: "test_cache_path_rejects_traversal_package_manager",
+            563: "test_cache_path_rejects_slash_architecture",
+            564: "test_cache_path_accepts_valid_values",
+        },
+    ),
+    **_class_cases(
+        "test_os_type_version_validation.py",
+        "CleanupContentDirectoryValidationTests",
+        {
+            565: "test_bad_os_type_returns_failed_result",
+            566: "test_bad_os_version_returns_failed_result",
+        },
+    ),
+    # ── SSH host-key checking ───────────────────────────────────────────────
+    **_class_cases(
+        "test_ssh_host_key_checking.py",
+        "HostKeyCheckingTests",
+        {
+            567: "test_no_ansible_cfg_disables_host_key_checking",
+            568: "test_at_least_one_ansible_cfg_exists",
+            569: "test_no_strict_host_key_checking_disabled",
+        },
+    ),
+    **_class_cases(
+        "test_ssh_host_key_checking.py",
+        "PlaybookLocalConnectionTests",
+        {
+            570: "test_all_plays_use_localhost_or_local_connection",
         },
     ),
 }
